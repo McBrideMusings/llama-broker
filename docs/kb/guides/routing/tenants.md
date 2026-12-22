@@ -3,8 +3,8 @@ title: Sharing one GPU between workloads with tenants
 summary: Rank GPU workloads by priority so a higher one holds or refuses lower models, and drains then stops a lower one to make room.
 category: guides
 tags: [tenants, priority, idle, gpu, drain, busy, condition, preempt, hold, refuse, comfyui, vram, reserve, preload, startup]
-config_keys: [tenants, tenants.*.models, tenants.*.groups, tenants.*.priority, tenants.*.idleLoad, tenants.*.vram, tenants.*.condition, tenants.*.busy, tenants.*.drain, tenants.*.interval, tenants.*.onBlocked, vramReserve, vramExternal, models.*.vram, unloadTimeout, hooks.on_startup.preload]
-updated: 2026-10-06
+config_keys: [tenants, tenants.*.models, tenants.*.groups, tenants.*.priority, tenants.*.idleLoad, tenants.*.vram, tenants.*.condition, tenants.*.busy, tenants.*.drain, tenants.*.interval, tenants.*.onBlocked, tenants.*.interruptAfter, vramReserve, vramExternal, models.*.vram, unloadTimeout, hooks.on_startup.preload]
+updated: 2026-12-22
 ---
 
 # Sharing one GPU between workloads with tenants
@@ -58,6 +58,39 @@ tenants:
     groups: [llms]
     onBlocked: refuse
 ```
+
+## Requests waiting for the GPU
+
+A tenant does not need a `condition` to be ahead of lower ones. While a
+request for one of its models waits in the queue, a new request for a lower
+tenant's model is held or refused (per its `onBlocked`) if that wait is for
+it: loading the higher model would unload the lower one. Without this, a
+steady stream of requests keeps the lower model busy and the higher one never
+loads. Requests already being answered finish first. The 503 and the decision
+line say `has a request waiting for the GPU`, and `GET /api/tenants` shows
+`"waiting": true` on the higher tenant. A higher request held by the VRAM
+checks below holds nothing back.
+
+`interruptAfter` cuts that wait short, in seconds. Once the tenant has had a
+request waiting on lower tenants' running requests for that long, their models
+are stopped. The clock starts with the first such request and resets when the
+tenant has none queued:
+
+```yaml
+tenants:
+  comfy:
+    priority: 10
+    models: [comfy]
+    interruptAfter: 60   # unset: never cut off; 0: cut off at once
+  chat:
+    priority: 1
+    models: [llm]
+    onBlocked: refuse
+```
+
+A cut-off request that had not started answering gets a 503 with
+`Retry-After`. A streaming answer just ends early. A lower tenant with a
+`busy` probe still drains before its stop, so the probe delays the cut.
 
 ## Probes and actions
 
@@ -253,10 +286,12 @@ tenants: decision time=2026-10-05T14:02:11Z tenant=chat model=qwen action=hold p
   shows the count under `condition.errors`. Bring the endpoint back, or have
   it answer false while the workload is down. A probe slower than `interval`
   fails every poll; raise `interval`.
-- **A tenant without a `condition` never preempts anything.** It can only be
-  held, refused or drained by higher tenants.
+- **A tenant without a `condition` stops a lower model only when its own
+  request loads.** Once the model is loaded and idle, lower requests may swap
+  it out again.
 - **Requests hang under `hold`.** They wait for as long as the higher tenant
-  wants the GPU. Use `onBlocked: refuse` when clients would rather retry.
+  wants the GPU or has a request waiting for it. Use `onBlocked: refuse` when
+  clients would rather retry.
 - **A render is cut off.** The drain waits at most `unloadTimeout`. Raise the
   model's `unloadTimeout` to cover your longest job plus the time `drain`
   takes; a job that uses up the whole `unloadTimeout` leaves none for `drain`.
@@ -319,7 +354,7 @@ priority first:
  "tenants": [{"name": "comfy", "priority": 10, "vramMiB": 12000, "onBlocked": "hold",
   "models": ["comfy"], "wantsGPU": false, "condition": null,
   "busy": {"result": false, "raw": "HTTP 200, exec_info.queue_remaining=0", "probedAt": "2026-10-04T20:15:09Z"},
-  "draining": false, "drains": 3, "stopping": false,
+  "draining": false, "drains": 3, "stopping": false, "waiting": false,
   "loaded": [{"model": "comfy", "state": "ready"}], "held": 0}]}
 ```
 

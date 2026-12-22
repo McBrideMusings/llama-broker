@@ -704,6 +704,8 @@ hooks:
 # - while a tenant's condition is true it wants the GPU: a request for a model of
 #   a lower-priority tenant is held (or refused with HTTP 503), and running models
 #   of lower tenants are drained and stopped before the higher tenant loads
+# - while a request for a tenant's model is queued, a new request for a
+#   lower-priority model that its load would push out is held or refused too
 # - a drain polls the busy probe until it reads false, a failed probe counting as
 #   busy, runs the drain action, then stops the model; the wait and the action
 #   share one unloadTimeout of the model
@@ -719,7 +721,8 @@ tenants:
     priority: 100
 
     # condition: polled every interval seconds; while true this tenant wants the GPU
-    # - optional; without one the tenant never preempts others
+    # - optional; without one the tenant outranks lower ones only while a request
+    #   for one of its models is queued
     # - url form: true when the response status equals status (default 200) and,
     #   when json is set, the value at that dot path is true, a non-zero number,
     #   or a non-empty string, array or object
@@ -765,11 +768,18 @@ tenants:
       url: http://127.0.0.1:9000/llama-released
       body: '{"model":"llama"}'
 
-    # onBlocked: what a request gets while a higher tenant wants the GPU
+    # onBlocked: what a request gets while a higher tenant wants the GPU or has a
+    # request waiting for it
     # - optional, default: hold
-    # - hold: wait in the queue until the higher tenant no longer wants the GPU
+    # - hold: wait in the queue until the higher tenant no longer blocks it
     # - refuse: fail at once with HTTP 503 naming the tenant that holds the GPU
     onBlocked: hold
+
+    # interruptAfter: seconds a queued request for this tenant waits for lower
+    # tenants' running requests before their models are stopped
+    # - optional, default: unset (running requests always finish)
+    # - 0 cuts them off at once
+    # interruptAfter: 60
 
 # vramReserve: GPU memory in MiB kept free for programs llama-broker does not manage
 # - optional, default: 0 (disabled)

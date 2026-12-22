@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -197,6 +198,8 @@ func (s *FIFO) OnCancel(req HandlerReq) {
 	if removed {
 		s.logger.Debugf("%s: cancelled request for model %s pruned from scheduler", s.name, req.Model)
 		broadcastQueuePositions(s.queued)
+		// A request that left no longer holds back lower tenants' requests.
+		s.drainQueue()
 	}
 }
 
@@ -425,7 +428,10 @@ func (s *FIFO) drainQueue() {
 	}
 	pending := s.queued
 	var remaining []HandlerReq
-	for _, req := range pending {
+	for i, req := range pending {
+		// tenantBlock reads the queue: keep requests that already left it out,
+		// or they still count as waiting and hold back lower ones.
+		s.queued = slices.Concat(remaining, pending[i:])
 		state, ok := s.effects.ModelState(req.Model)
 		if !ok {
 			s.grantError(req, ErrModelNotFound)

@@ -46,6 +46,11 @@ type TenantConfig struct {
 	// (HTTP 503).
 	OnBlocked string `yaml:"onBlocked"`
 
+	// InterruptAfter is how long, in seconds, a queued request for this tenant
+	// waits for lower tenants' running requests before their models are
+	// stopped. Nil never cuts a request off; 0 does at once.
+	InterruptAfter *int `yaml:"interruptAfter"`
+
 	// IdleLoad names one of the tenant's models to load whenever the GPU is
 	// idle: no tenant wants it and no tenant's model is running. At most one
 	// tenant may set it. Resolved to the real model ID by validateTenants.
@@ -149,6 +154,10 @@ func validateTenants(config *Config) error {
 
 		if t.VRAM < 0 {
 			return fmt.Errorf("tenants.%s.vram must be >= 0", name)
+		}
+
+		if t.InterruptAfter != nil && *t.InterruptAfter < 0 {
+			return fmt.Errorf("tenants.%s.interruptAfter must be >= 0", name)
 		}
 
 		if t.Interval < 0 {

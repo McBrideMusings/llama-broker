@@ -58,6 +58,9 @@ type tenant struct {
 	busyErrAt  time.Time
 	busyErrors int // busy probes failed in a row; 0 after a reading
 
+	waiting bool        // a request for one of its models is queued; guarded by Manager.mu
+	cutoff  *time.Timer // running interruptAfter wait; guarded by Manager.mu
+
 	drainMu  sync.Mutex // guards episodes, run and drains; see episode.go
 	episodes []*episode // open stop episodes
 	run      *drainRun  // the drain in progress, if any
@@ -94,12 +97,18 @@ type Manager struct {
 	admitted map[string]string
 	// resident is the models the idle check ignores; see SetResident.
 	resident map[string]bool
+	// inTheWay is the latest SetWaiting argument, and cuts counts the times
+	// each model's live requests were cut off. Guarded by mu.
+	inTheWay map[string][]string
+	cuts     map[string]int
+	stopped  bool // the router is shutting down
 }
 
 // New builds a Manager from validated tenant configs. With none, the Manager
 // still checks loads against the VRAM settings.
 func New(cfgs map[string]config.TenantConfig, log *logmon.Monitor) *Manager {
 	m := &Manager{log: log, byModel: make(map[string]*tenant), admitted: make(map[string]string),
+		cuts:      make(map[string]int),
 		memMaxAge: measureMaxAge}
 	for name, cfg := range cfgs {
 		t := &tenant{name: name, cfg: cfg, interval: time.Duration(cfg.Interval) * time.Second}
@@ -126,6 +135,7 @@ func (m *Manager) Start(ctx context.Context, r Router) {
 	m.mu.Lock()
 	m.router = r
 	m.mu.Unlock()
+	context.AfterFunc(ctx, m.stopTimers)
 	m.recordLoads(ctx)
 	go m.watchMemory(ctx)
 	for _, t := range m.tenants {
@@ -139,7 +149,8 @@ func (m *Manager) Start(ctx context.Context, r Router) {
 // the caller should fail the request with the reason rather than wait.
 //
 // A model is blocked when a higher-priority tenant wants the GPU or has a
-// condition whose first probe has not finished, and also when
+// condition whose first probe has not finished, when a request for a higher
+// tenant's model in waiting would push it out, and also when
 // its own tenant wants the GPU but a lower tenant still has a process running:
 // the higher tenant loads only after the lower one has drained and stopped.
 //
@@ -152,15 +163,15 @@ func (m *Manager) Start(ctx context.Context, r Router) {
 //
 // ctx is the request's context. A preload (WithPreload) is never refused: a
 // refusal becomes a hold, since a preload has no client to retry after a 503.
-func (m *Manager) Block(ctx context.Context, model string, alongside []string) (reason error, refuse bool) {
-	reason, refuse = m.block(model, alongside)
+func (m *Manager) Block(ctx context.Context, model string, alongside []string, waiting ...string) (reason error, refuse bool) {
+	reason, refuse = m.block(model, alongside, waiting)
 	if refused := refuseIdleLoad(ctx, reason); refused {
 		return reason, true
 	}
 	return holdPreload(ctx, reason, refuse)
 }
 
-func (m *Manager) block(model string, alongside []string) (reason error, refuse bool) {
+func (m *Manager) block(model string, alongside, waiting []string) (reason error, refuse bool) {
 	if m == nil {
 		return nil, false
 	}
@@ -188,6 +199,11 @@ func (m *Manager) block(model string, alongside []string) (reason error, refuse 
 	if h := m.pendingLocked(t); h != nil {
 		err := &PendingError{Model: model, Tenant: t.name, Priority: t.cfg.Priority,
 			By: h.name, ByPriority: h.cfg.Priority, RetryAfter: h.cfg.Interval}
+		return err, t.cfg.OnBlocked == config.TenantOnBlockedRefuse
+	}
+	if h := m.waiterLocked(t, waiting); h != nil {
+		err := &BlockedError{Model: model, Tenant: t.name, Priority: t.cfg.Priority,
+			By: h.name, ByPriority: h.cfg.Priority, RetryAfter: h.cfg.Interval, Waiting: true}
 		return err, t.cfg.OnBlocked == config.TenantOnBlockedRefuse
 	}
 	if t.wants && m.router != nil {
@@ -280,19 +296,23 @@ func (m *Manager) preempt() {
 		if len(ids) == 0 {
 			continue
 		}
-		l.stopping = true
 		reason := fmt.Sprintf("stopping %v to make room for tenant %s (priority %d)", ids, h.name, h.cfg.Priority)
-		probe := h.conditionLocked()
-		go func(l *tenant, ids []string) {
-			m.record(Decision{Tenant: l.name, Action: ActionStop, Probe: probe, Reason: reason})
-			router.StopModels(ids...)
-			m.log.Infof("tenants: %s stopped %v", l.name, ids)
-			m.mu.Lock()
-			l.stopping = false
-			m.mu.Unlock()
-			router.Wake()
-		}(l, ids)
+		m.stopLocked(router, l, ids, reason, h.conditionLocked())
 	}
+}
+
+// stopLocked stops l's models ids in the background and records why.
+func (m *Manager) stopLocked(router Router, l *tenant, ids []string, reason, probe string) {
+	l.stopping = true
+	go func() {
+		m.record(Decision{Tenant: l.name, Action: ActionStop, Probe: probe, Reason: reason})
+		router.StopModels(ids...)
+		m.log.Infof("tenants: %s stopped %v", l.name, ids)
+		m.mu.Lock()
+		l.stopping = false
+		m.mu.Unlock()
+		router.Wake()
+	}()
 }
 
 func runningMembers(t *tenant, running map[string]process.ProcessState) []string {
@@ -417,11 +437,18 @@ type BlockedError struct {
 	By         string
 	ByPriority int
 	RetryAfter int // seconds
+	// Waiting says By has a request waiting for the GPU rather than a true
+	// condition.
+	Waiting bool
 }
 
 func (e *BlockedError) Error() string {
-	return fmt.Sprintf("model %s (tenant %s, priority %d) is blocked: tenant %s (priority %d) wants the GPU",
-		e.Model, e.Tenant, e.Priority, e.By, e.ByPriority)
+	want := "wants the GPU"
+	if e.Waiting {
+		want = "has a request waiting for the GPU"
+	}
+	return fmt.Sprintf("model %s (tenant %s, priority %d) is blocked: tenant %s (priority %d) %s",
+		e.Model, e.Tenant, e.Priority, e.By, e.ByPriority, want)
 }
 
 func (e *BlockedError) StatusCode() int { return http.StatusServiceUnavailable }

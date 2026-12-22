@@ -464,3 +464,7 @@ func (m *Manager) watchMemory(ctx context.Context) {
 		}
 	}
 }
+
+// Unfit marks a block on GPU memory: the load cannot start yet, so the
+// scheduler holds no lower request back for it.
+func (e *ReserveError) Unfit() {}

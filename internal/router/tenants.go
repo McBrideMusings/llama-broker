@@ -31,8 +31,8 @@ func (b *baseRouter) start() {
 }
 
 // TenantBlock implements scheduler.TenantGate.
-func (b *baseRouter) TenantBlock(ctx context.Context, model string, alongside []string) (error, bool) {
-	return b.tenants.Block(ctx, model, alongside)
+func (b *baseRouter) TenantBlock(ctx context.Context, model string, alongside, waiting []string) (error, bool) {
+	return b.tenants.Block(ctx, model, alongside, waiting...)
 }
 
 // TenantRecord implements scheduler.TenantGate.
@@ -45,6 +45,9 @@ func (b *baseRouter) TenantRecord(model string, reason error, refuse bool) {
 func (b *baseRouter) publishHeld() {
 	if b.tenants == nil {
 		return
+	}
+	if w, ok := b.schedule.(interface{ BusyInTheWay() map[string][]string }); ok {
+		b.tenants.SetWaiting(w.BusyInTheWay())
 	}
 	h, ok := b.schedule.(interface{ HeldRequests() map[string]int })
 	if !ok {

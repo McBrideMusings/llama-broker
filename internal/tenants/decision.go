@@ -93,6 +93,9 @@ func (m *Manager) Record(model string, reason error, refuse bool) {
 	m.mu.Lock()
 	probe := by.conditionLocked()
 	m.mu.Unlock()
+	if blocked != nil && blocked.Waiting {
+		probe = "queued request of " + by.name
+	}
 	m.record(Decision{Tenant: t.name, Model: model, Action: action, Probe: probe, Reason: reason.Error()})
 }
 
@@ -185,11 +188,13 @@ type TenantStatus struct {
 	Condition *ProbeStatus `json:"condition"` // nil when not configured
 	// Busy is the last busy probe reading. The busy probe runs only while the
 	// tenant drains, so this is the reading from the latest drain.
-	Busy     *ProbeStatus  `json:"busy"` // nil when not configured
-	Draining bool          `json:"draining"`
-	Drains   int           `json:"drains"` // drains run since start; one per stop episode
-	Stopping bool          `json:"stopping"`
-	Loaded   []LoadedModel `json:"loaded"`
+	Busy     *ProbeStatus `json:"busy"` // nil when not configured
+	Draining bool         `json:"draining"`
+	Drains   int          `json:"drains"` // drains run since start; one per stop episode
+	Stopping bool         `json:"stopping"`
+	// Waiting is true while a request for one of the tenant's models is queued.
+	Waiting bool          `json:"waiting"`
+	Loaded  []LoadedModel `json:"loaded"`
 	// Held counts requests for the tenant's models waiting at the tenant gate.
 	Held int `json:"held"`
 }
@@ -234,6 +239,7 @@ func (m *Manager) Status(running map[string]process.ProcessState, held map[strin
 			IdleLoad:  t.cfg.IdleLoad,
 			WantsGPU:  t.wants,
 			Stopping:  t.stopping,
+			Waiting:   t.waiting,
 			Loaded:    []LoadedModel{},
 		}
 		if t.cfg.Condition != nil {

@@ -16,10 +16,12 @@ type gatedEffects struct {
 	refuse    map[string]bool
 	records   []string                   // "hold lo", "refuse lo"
 	alongside map[string][]string        // last alongside set per model
+	waiting   map[string][]string        // last waiting set per model
 	ctx       map[string]context.Context // last request context per model
 }
 
-func (g *gatedEffects) TenantBlock(ctx context.Context, model string, alongside []string) (error, bool) {
+func (g *gatedEffects) TenantBlock(ctx context.Context, model string, alongside, waiting []string) (error, bool) {
+	g.waiting[model] = waiting
 	g.alongside[model] = alongside
 	g.ctx[model] = ctx
 	return g.blocked[model], g.refuse[model]
@@ -35,7 +37,7 @@ func (g *gatedEffects) TenantRecord(model string, reason error, refuse bool) {
 
 func newGatedEffects() *gatedEffects {
 	return &gatedEffects{fakeEffects: newFakeEffects(), blocked: map[string]error{}, refuse: map[string]bool{},
-		alongside: map[string][]string{}, ctx: map[string]context.Context{}}
+		alongside: map[string][]string{}, waiting: map[string][]string{}, ctx: map[string]context.Context{}}
 }
 
 type ctxKey struct{}
