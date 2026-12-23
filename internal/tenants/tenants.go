@@ -57,7 +57,7 @@ type tenant struct {
 	busyErrors int // busy probes failed in a row; 0 after a reading
 
 	waiting bool        // a request for one of its models is queued; guarded by Manager.mu
-	cutoff  *time.Timer // running interruptAfter wait; guarded by Manager.mu
+	cutoff  *time.Timer // running evictAfter wait; guarded by Manager.mu
 
 	drainMu  sync.Mutex // guards episodes, run and drains; see episode.go
 	episodes []*episode // open stop episodes

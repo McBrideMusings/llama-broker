@@ -91,6 +91,8 @@ func TestTenants_ConfigRejectsInvalid(t *testing.T) {
   a: {condition: {cmd: "true", json: x}}`, "status, json and method apply to url probes only"},
 		"negative interval": {`
   a: {interval: -1}`, "tenants.a.interval must be >= 0"},
+		"negative evictAfter": {`
+  a: {evictAfter: -1}`, "tenants.a.evictAfter must be >= 0"},
 		"idleLoad outside tenant": {`
   a: {models: [chat], idleLoad: coder}`, `tenants.a.idleLoad "coder" is not one of the tenant's models [chat]`},
 		"idleLoad on two tenants": {`

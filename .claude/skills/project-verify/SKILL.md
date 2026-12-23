@@ -36,6 +36,7 @@ RUN=$PWD/build/verify/18080       # the printed run dir: line
 | --- | --- | --- | --- |
 | `low` | fake-model | `chat` (priority 1, refuses when blocked) | about 2 s |
 | `slow` | fake-model | `chat` | about 20 s |
+| `batch` | fake-model | `background` (priority 0, cut off after 1 s in a higher tenant's way) | about 20 s |
 | `echo` | simple-responder | `chat` | at once, returns the request body it got |
 | `high` | fake-model | `render` (priority 10) | about 0.4 s |
 
@@ -47,7 +48,7 @@ the key there for good when later runs need it too.
 
 ```sh
 curl -s $B/api/version                       # commit = `git rev-parse --short HEAD`, plus + when the tree is dirty
-curl -s $B/v1/models | jq -c '[.data[].id]'  # ["echo","high","low","slow"]
+curl -s $B/v1/models | jq -c '[.data[].id]'  # ["batch","echo","high","low","slow"]
 ```
 
 Anything else means another process answers that port. The binary holds the

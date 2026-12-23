@@ -46,7 +46,7 @@ fi
 # The broker hands out upstream ports upward from startPort, one per model. Broker
 # ports less than 1000 apart get separate blocks of ten.
 start=$((20000 + port % 1000 * 10))
-while taken "$start" || taken "$((start + 1))" || taken "$((start + 2))" || taken "$((start + 3))"; do start=$((start + 10000)); done
+while taken "$start" || taken "$((start + 1))" || taken "$((start + 2))" || taken "$((start + 3))" || taken "$((start + 4))"; do start=$((start + 10000)); done
 
 run=$root/build/verify/$port
 rm -rf "$run"
@@ -76,6 +76,9 @@ models:
   # about 20 s per answer, to hold a request in flight
   slow:
     cmd: $run/fake-model -listen localhost:\${PORT} -tokens 400 -tps 20
+  # as slow, but its tenant lets a higher one cut it off
+  batch:
+    cmd: $run/fake-model -listen localhost:\${PORT} -tokens 400 -tps 20
   # answers with the request body it received
   echo:
     cmd: $run/echo-model -port \${PORT}
@@ -90,6 +93,11 @@ tenants:
     priority: 1
     models: [low, slow, echo]
     onBlocked: refuse
+  background:
+    priority: 0
+    models: [batch]
+    onBlocked: refuse
+    evictAfter: 1
 YAML
 
 echo "run dir:  $run"

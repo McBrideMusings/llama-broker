@@ -213,7 +213,7 @@ func (b *baseRouter) GrantError(req scheduler.HandlerReq, err error) {
 // the router would never again be willing to evict this model.
 func (b *baseRouter) GrantServe(req scheduler.HandlerReq, modelID string) bool {
 	p := b.processes[modelID]
-	handle := b.tenants.Interruptible(modelID, b.trackedServe(modelID, p))
+	handle := b.tenants.Evictable(modelID, b.trackedServe(modelID, p))
 	return b.grant(req, scheduler.HandlerResp{HandleFunc: handle})
 }
 

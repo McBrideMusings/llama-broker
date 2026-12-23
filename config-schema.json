@@ -1060,7 +1060,7 @@
                     "drain": {"$ref": "#/definitions/tenantAction", "description": "Run once the busy probe reads false, just before the stop."},
                     "interval": {"type": "integer", "minimum": 0, "default": 5, "description": "Seconds between condition polls and between busy polls during a drain."},
                     "onBlocked": {"type": "string", "enum": ["hold", "refuse"], "default": "hold", "description": "What a request for this tenant's models gets while a higher tenant wants the GPU or has a request waiting for it: hold (wait in the queue) or refuse (HTTP 429 with Retry-After 65)."},
-                    "interruptAfter": {"type": "integer", "minimum": 0, "description": "Seconds a queued request for this tenant waits for lower-priority tenants' running requests before their models are stopped, cutting those requests off. Unset never cuts a request off; 0 cuts at once."},
+                    "evictAfter": {"type": "integer", "minimum": 0, "description": "Seconds this tenant's running requests may keep a higher-priority tenant's queued request waiting before this tenant's models are stopped, cutting those requests off. Unset never cuts a request off; 0 cuts at once."},
                     "idleLoad": {"type": "string", "description": "One of this tenant's models (or an alias) to load whenever the GPU is idle: no process runs or starts, no request is queued, and no tenant wants the GPU, has an unread condition or is stopping. Checked every interval; the gate refuses the load, never holds it. Do not give this model a ttl. At most one tenant may set it."}
                 },
                 "additionalProperties": false

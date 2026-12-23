@@ -3,7 +3,7 @@ title: Sharing one GPU between workloads with tenants
 summary: Rank GPU workloads by priority so a higher one holds or refuses lower models, and drains then stops a lower one to make room.
 category: guides
 tags: [tenants, priority, idle, gpu, drain, busy, condition, preempt, hold, refuse, comfyui, vram, reserve, preload, startup]
-config_keys: [tenants, tenants.*.models, tenants.*.groups, tenants.*.priority, tenants.*.idleLoad, tenants.*.vram, tenants.*.condition, tenants.*.busy, tenants.*.drain, tenants.*.interval, tenants.*.onBlocked, tenants.*.interruptAfter, vramReserve, vramExternal, models.*.vram, unloadTimeout, hooks.on_startup.preload]
+config_keys: [tenants, tenants.*.models, tenants.*.groups, tenants.*.priority, tenants.*.idleLoad, tenants.*.vram, tenants.*.condition, tenants.*.busy, tenants.*.drain, tenants.*.interval, tenants.*.onBlocked, tenants.*.evictAfter, vramReserve, vramExternal, models.*.vram, unloadTimeout, hooks.on_startup.preload]
 updated: 2026-12-23
 ---
 
@@ -83,21 +83,26 @@ line say `has a request waiting for the GPU`, and `GET /api/tenants` shows
 `"waiting": true` on the higher tenant. A higher request held by the VRAM
 checks below holds nothing back.
 
-`interruptAfter` cuts that wait short, in seconds. Once the tenant has had a
-request waiting on lower tenants' running requests for that long, their models
-are stopped. The clock starts with the first such request and resets when the
-tenant has none queued:
+`evictAfter` cuts that wait short, in seconds. It goes on the tenant that may
+be cut off, so each tenant has its own rule. Once its running requests have
+kept a higher tenant's request waiting for that long, its models are stopped.
+The clock starts when the tenant first stands in the way and resets when it no
+longer does:
 
 ```yaml
 tenants:
   comfy:
     priority: 10
     models: [comfy]
-    interruptAfter: 60   # unset: never cut off; 0: cut off at once
-  chat:
+  chat:                  # no evictAfter: an answer always finishes
     priority: 1
     models: [llm]
     onBlocked: refuse
+  batch:
+    priority: 0
+    models: [transcriber]
+    onBlocked: refuse
+    evictAfter: 60       # 0: cut off at once
 ```
 
 A cut-off request that had not started answering gets a 429 with

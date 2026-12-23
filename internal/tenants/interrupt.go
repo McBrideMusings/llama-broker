@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mostlygeek/llama-swap/internal/swaputil"
@@ -26,10 +27,9 @@ func (m *Manager) waiterLocked(t *tenant, waiting []string) *tenant {
 }
 
 // SetWaiting takes, for each model with queued requests, the models still
-// serving requests that stand in its way. The wait of a tenant that sets
-// interruptAfter starts when a lower tenant first stands in its way and ends
-// when its last queued request leaves. The router's run loop calls it each
-// turn.
+// serving requests that stand in its way. The evictAfter wait of a tenant
+// starts when it first stands in a higher tenant's way and ends when it no
+// longer does. The router's run loop calls it each turn.
 func (m *Manager) SetWaiting(inTheWay map[string][]string) {
 	if m == nil {
 		return
@@ -38,66 +38,72 @@ func (m *Manager) SetWaiting(inTheWay map[string][]string) {
 	defer m.mu.Unlock()
 	m.inTheWay = inTheWay
 	for _, t := range m.tenants {
-		t.waiting = false
-		blocked := false
-		for _, id := range t.cfg.Members {
-			busy, ok := inTheWay[id]
-			t.waiting = t.waiting || ok
-			blocked = blocked || slices.ContainsFunc(busy, func(b string) bool { return m.ranksBelow(b, t) })
-		}
-		switch {
-		case !t.waiting && t.cutoff != nil:
-			t.cutoff.Stop()
-			t.cutoff = nil
-		case blocked && t.cutoff == nil && t.cfg.InterruptAfter != nil && !m.stopped:
-			wait := time.Duration(*t.cfg.InterruptAfter) * time.Second
-			t.cutoff = time.AfterFunc(wait, func() { m.interrupt(t) })
-		}
-	}
-}
-
-// ranksBelow reports whether model belongs to a tenant ranked below h.
-func (m *Manager) ranksBelow(model string, h *tenant) bool {
-	l := m.byModel[model]
-	return l != nil && l.cfg.Priority < h.cfg.Priority
-}
-
-// interrupt stops the lower models still serving requests that h waits for,
-// unless something above h blocks it anyway.
-func (m *Manager) interrupt(h *tenant) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	h.cutoff = nil
-	if !h.waiting || m.stopped || m.router == nil || m.blockerLocked(h) != nil || m.pendingLocked(h) != nil {
-		return
-	}
-	busy := make(map[string]bool)
-	for _, want := range h.cfg.Members {
-		for _, id := range m.inTheWay[want] {
-			busy[id] = true
-		}
-	}
-	for _, l := range m.tenants {
-		if l.cfg.Priority >= h.cfg.Priority || l.stopping {
+		t.waiting = slices.ContainsFunc(t.cfg.Members, func(id string) bool {
+			_, ok := inTheWay[id]
+			return ok
+		})
+		if t.cfg.EvictAfter == nil {
 			continue
 		}
-		var ids []string
-		for _, id := range l.cfg.Members {
-			if busy[id] {
+		blocking := slices.ContainsFunc(m.tenants, func(h *tenant) bool {
+			return len(m.standingInWayLocked(t, h)) > 0
+		})
+		switch {
+		case !blocking && t.cutoff != nil:
+			t.cutoff.Stop()
+			t.cutoff = nil
+		case blocking && t.cutoff == nil && !m.stopped:
+			wait := time.Duration(*t.cfg.EvictAfter) * time.Second
+			t.cutoff = time.AfterFunc(wait, func() { m.evict(t) })
+		}
+	}
+}
+
+// standingInWayLocked returns l's models whose running requests keep a queued
+// request of h waiting; none unless h ranks above l.
+func (m *Manager) standingInWayLocked(l, h *tenant) []string {
+	if h.cfg.Priority <= l.cfg.Priority {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(l.cfg.Members), func(id string) bool {
+		return !slices.ContainsFunc(h.cfg.Members, func(want string) bool {
+			return slices.Contains(m.inTheWay[want], id)
+		})
+	})
+}
+
+// evict stops l's models still serving requests that higher tenants wait for,
+// leaving out a tenant that something above it blocks anyway.
+func (m *Manager) evict(l *tenant) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l.cutoff = nil
+	if m.stopped || m.router == nil || l.stopping {
+		return
+	}
+	var ids, waiters []string
+	for _, h := range m.tenants {
+		inWay := m.standingInWayLocked(l, h)
+		if len(inWay) == 0 || m.blockerLocked(h) != nil || m.pendingLocked(h) != nil {
+			continue
+		}
+		waiters = append(waiters, h.name)
+		for _, id := range inWay {
+			if !slices.Contains(ids, id) {
 				ids = append(ids, id)
 				m.cuts[id]++
 			}
 		}
-		if len(ids) == 0 {
-			continue
-		}
-		reason := fmt.Sprintf("cutting off requests on %v: a request for tenant %s (priority %d) has waited %ds (interruptAfter)",
-			ids, h.name, h.cfg.Priority, *h.cfg.InterruptAfter)
-		m.stopLocked(m.router, l, ids, reason, "queued request of "+h.name)
 	}
+	if len(ids) == 0 {
+		return
+	}
+	reason := fmt.Sprintf("cutting off requests on %v: they kept a request for tenants %v waiting %ds (evictAfter)",
+		ids, waiters, *l.cfg.EvictAfter)
+	m.stopLocked(m.router, l, ids, reason, "queued request of "+strings.Join(waiters, ", "))
 }
 
-// stopTimers ends every interruptAfter wait; the router is shutting down.
+// stopTimers ends every evictAfter wait; the router is shutting down.
 func (m *Manager) stopTimers() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -110,21 +116,22 @@ func (m *Manager) stopTimers() {
 	}
 }
 
-// Interruptible wraps next, which serves a request on model, so that a request
+// Evictable wraps next, which serves a request on model, so that a request
 // cut off before its response started gets the tenant 429 with Retry-After
-// instead of the proxy's error. A model no tenant can interrupt is unwrapped.
-func (m *Manager) Interruptible(model string, next http.HandlerFunc) http.HandlerFunc {
+// instead of the proxy's error. A model whose tenant sets no evictAfter is
+// unwrapped.
+func (m *Manager) Evictable(model string, next http.HandlerFunc) http.HandlerFunc {
 	if m == nil {
 		return next
 	}
 	t := m.byModel[model]
-	if t == nil || !slices.ContainsFunc(m.tenants, func(h *tenant) bool {
-		return h.cfg.InterruptAfter != nil && h.cfg.Priority > t.cfg.Priority
-	}) {
+	if t == nil || t.cfg.EvictAfter == nil {
 		return next
 	}
+	// Counted before the request is handed over, so a cut right after counts.
+	before := m.cutCount(model)
 	return func(w http.ResponseWriter, r *http.Request) {
-		next(&cutWriter{ResponseWriter: w, ctx: r.Context(), m: m, model: model, before: m.cutCount(model)}, r)
+		next(&cutWriter{ResponseWriter: w, ctx: r.Context(), m: m, model: model, before: before}, r)
 	}
 }
 

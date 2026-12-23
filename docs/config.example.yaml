@@ -778,11 +778,11 @@ tenants:
     #   that holds the GPU
     onBlocked: hold
 
-    # interruptAfter: seconds a queued request for this tenant waits for lower
-    # tenants' running requests before their models are stopped
+    # evictAfter: seconds this tenant's running requests may keep a higher
+    # tenant's queued request waiting before this tenant's models are stopped
     # - optional, default: unset (running requests always finish)
     # - 0 cuts them off at once
-    # interruptAfter: 60
+    # evictAfter: 60
 
 # vramReserve: GPU memory in MiB kept free for programs llama-broker does not manage
 # - optional, default: 0 (disabled)

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -301,4 +302,30 @@ func TestTenants_JSONTruthy(t *testing.T) {
 			t.Errorf("%s at %s: truthy=%v want %v", c.body, c.path, truthy(v), c.want)
 		}
 	}
+}
+
+// One evictAfter wait covers every model standing in a higher tenant's way,
+// whichever tenant waits for it.
+func TestManager_EvictCutsEveryModelInTheWay(t *testing.T) {
+	now := 0
+	m := New(map[string]config.TenantConfig{
+		"h1": {Priority: 3, Members: []string{"h1"}},
+		"h2": {Priority: 2, Members: []string{"h2"}},
+		"l":  {Priority: 1, Members: []string{"a", "b"}, EvictAfter: &now},
+	}, logmon.NewWriter(io.Discard))
+	r := &fakeRouter{}
+	m.router = r
+	m.SetWaiting(map[string][]string{"h1": {"a"}, "h2": {"b"}})
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		r.mu.Lock()
+		stopped := slices.Clone(r.stopped)
+		r.mu.Unlock()
+		if len(stopped) > 0 {
+			if !slices.Equal(stopped[0], []string{"a", "b"}) {
+				t.Fatalf("stopped %v in the first cut, want [a b]", stopped[0])
+			}
+			return
+		}
+	}
+	t.Fatal("nothing was stopped")
 }
