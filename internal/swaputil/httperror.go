@@ -1,7 +1,9 @@
 package swaputil
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 )
@@ -107,6 +109,24 @@ type HTTPError interface {
 	StatusCode() int
 	Header() http.Header
 	Body() []byte
+}
+
+// RefusedKey is the request metadata key, and so the activity entry metadata
+// key, that holds the code of the tenant gate's refusal.
+const RefusedKey = "refused"
+
+// Refusal is an HTTPError that turns a request away without serving it.
+type Refusal interface {
+	HTTPError
+	RefusalCode() string
+}
+
+// MarkRefusal records on ctx's request metadata that err refused the request.
+func MarkRefusal(ctx context.Context, err error) {
+	var refusal Refusal
+	if errors.As(err, &refusal) {
+		_ = SetReqData(ctx, RefusedKey, refusal.RefusalCode())
+	}
 }
 
 // ConcurrencyLimitError is an HTTPError for a 429 concurrency-limit rejection.

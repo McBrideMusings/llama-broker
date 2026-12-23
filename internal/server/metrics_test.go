@@ -14,6 +14,7 @@ import (
 	"github.com/mostlygeek/llama-swap/internal/config"
 	"github.com/mostlygeek/llama-swap/internal/logmon"
 	"github.com/mostlygeek/llama-swap/internal/swaputil"
+	"github.com/mostlygeek/llama-swap/internal/tenants"
 	"github.com/tidwall/gjson"
 )
 
@@ -729,5 +730,35 @@ func TestServer_MetricsMiddleware_UpstreamAudioCaptureSkipsRespBody(t *testing.T
 	}
 	if len(cap.RespHeaders) == 0 {
 		t.Error("RespHeaders not stored; want captureRespHeaders mask")
+	}
+}
+
+// A refusal is recorded as one, without a capture, whether it reached the
+// client as a status or, from a loading stream, inside a 200.
+func TestServer_MetricsMiddleware_Refused(t *testing.T) {
+	for name, want := range map[string]int{"status": http.StatusTooManyRequests, "in a loading stream": http.StatusOK} {
+		t.Run(name, func(t *testing.T) {
+			mm := newTestMetricsMonitor(t, logmon.NewWriter(io.Discard), 10, 1)
+			cfg := config.Config{Models: map[string]config.ModelConfig{"m": {}}}
+			refusal := &tenants.BlockedError{Model: "m", Tenant: "chat", By: "comfy"}
+			handler := chain.New(CreateMetricsMiddleware(mm, cfg)).ThenFunc(func(w http.ResponseWriter, r *http.Request) {
+				swaputil.MarkRefusal(r.Context(), refusal)
+				if want == http.StatusOK {
+					io.WriteString(w, "data: loading\n\n")
+					return
+				}
+				swaputil.SendError(w, r, refusal)
+			})
+			handler.ServeHTTP(httptest.NewRecorder(), chatRequest("m"))
+
+			entries := metricsEntries(t, mm)
+			if len(entries) != 1 {
+				t.Fatalf("want 1 entry, got %d", len(entries))
+			}
+			e := entries[0]
+			if e.RespStatusCode != want || e.Metadata[swaputil.RefusedKey] != "tenant_blocked" || e.HasCapture || e.ErrorMsg == "" {
+				t.Fatalf("recorded activity = %+v", e)
+			}
+		})
 	}
 }

@@ -37,8 +37,8 @@ func TestTenants_LowerTenantHeldUntilHigherConditionProbed(t *testing.T) {
 	if !errors.As(reason, &pending) || !refuse {
 		t.Fatalf("lo Block before hi's first probe = %v, refuse %v; want a PendingError, refused", reason, refuse)
 	}
-	if pending.StatusCode() != http.StatusServiceUnavailable || pending.Header().Get("Retry-After") != "1" {
-		t.Fatalf("pending error is %d with Retry-After %q, want 503 and 1", pending.StatusCode(), pending.Header().Get("Retry-After"))
+	if pending.StatusCode() != http.StatusTooManyRequests || pending.Header().Get("Retry-After") != "65" {
+		t.Fatalf("pending error is %d with Retry-After %q, want 429 and 65", pending.StatusCode(), pending.Header().Get("Retry-After"))
 	}
 	if blocked, _ := m.Block(t.Context(), "hi-model", nil); blocked != nil {
 		t.Fatalf("hi blocked by its own pending condition: %v", blocked)

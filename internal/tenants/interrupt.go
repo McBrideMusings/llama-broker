@@ -1,7 +1,9 @@
 package tenants
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -109,7 +111,7 @@ func (m *Manager) stopTimers() {
 }
 
 // Interruptible wraps next, which serves a request on model, so that a request
-// cut off before its response started gets the tenant 503 with Retry-After
+// cut off before its response started gets the tenant 429 with Retry-After
 // instead of the proxy's error. A model no tenant can interrupt is unwrapped.
 func (m *Manager) Interruptible(model string, next http.HandlerFunc) http.HandlerFunc {
 	if m == nil {
@@ -122,7 +124,7 @@ func (m *Manager) Interruptible(model string, next http.HandlerFunc) http.Handle
 		return next
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
-		next(&cutWriter{ResponseWriter: w, m: m, model: model, before: m.cutCount(model)}, r)
+		next(&cutWriter{ResponseWriter: w, ctx: r.Context(), m: m, model: model, before: m.cutCount(model)}, r)
 	}
 }
 
@@ -135,6 +137,7 @@ func (m *Manager) cutCount(model string) int {
 // cutWriter replaces an error status written after its model was cut off.
 type cutWriter struct {
 	http.ResponseWriter
+	ctx      context.Context
 	m        *Manager
 	model    string
 	before   int
@@ -152,13 +155,13 @@ func (w *cutWriter) WriteHeader(code int) {
 		return
 	}
 	w.replaced = true
+	_ = swaputil.SetReqData(w.ctx, swaputil.RefusedKey, codeBlocked)
 	h := w.Header()
 	h.Del("Content-Length")
-	h.Set("Content-Type", "application/json")
-	h.Set("Retry-After", "1")
-	w.ResponseWriter.WriteHeader(http.StatusServiceUnavailable)
-	_, _ = w.ResponseWriter.Write(swaputil.NewErrorEnvelope(http.StatusServiceUnavailable,
-		fmt.Sprintf("request on model %s was cut off for a higher-priority tenant", w.model), "tenant_blocked").JSON())
+	maps.Copy(h, refusalHeader())
+	w.ResponseWriter.WriteHeader(http.StatusTooManyRequests)
+	_, _ = w.ResponseWriter.Write(refusalBody(
+		fmt.Sprintf("request on model %s was cut off for a higher-priority tenant", w.model), codeBlocked))
 }
 
 func (w *cutWriter) Write(b []byte) (int, error) {

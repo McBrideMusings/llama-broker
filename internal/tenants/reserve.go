@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mostlygeek/llama-swap/internal/hw"
-	"github.com/mostlygeek/llama-swap/internal/swaputil"
 )
 
 const (
@@ -25,8 +23,6 @@ const (
 	watchEvery = 5 * time.Second
 	// measureTimeout bounds one GPU memory reading.
 	measureTimeout = 5 * time.Second
-	// defaultRetryAfter is the Retry-After of a held model outside any tenant.
-	defaultRetryAfter = 5
 )
 
 // MemoryReader returns the GPU memory in use now, in MiB.
@@ -266,9 +262,9 @@ func (m *Manager) reserveBlockLocked(t *tenant, model string, alongside []string
 	reserve := int64(m.vram.reserveMiB)
 	total := m.vram.totalMiB
 	e := &ReserveError{Model: model, NeedMiB: need, TotalMiB: total, ReserveMiB: m.vram.reserveMiB,
-		Running: needs, UsedMiB: used, ExternalMiB: external, RetryAfter: defaultRetryAfter}
+		Running: needs, UsedMiB: used, ExternalMiB: external}
 	if t != nil {
-		e.Tenant, e.RetryAfter = t.name, t.cfg.Interval
+		e.Tenant = t.name
 	}
 	if external+used+int64(need)+reserve > total {
 		return e
@@ -302,7 +298,7 @@ func (m *Manager) reserveBlockLocked(t *tenant, model string, alongside []string
 }
 
 // ReserveError is the reason a request is held or refused because loading its
-// model would take memory the gate keeps free. As an HTTP response it is a 503.
+// model would take memory the gate keeps free. As an HTTP response it is a 429.
 type ReserveError struct {
 	Model       string
 	Tenant      string // empty for a model outside any tenant
@@ -313,7 +309,6 @@ type ReserveError struct {
 	UsedMiB     int64        // sum of Running
 	ExternalMiB int64        // sum of vramExternal
 	MeasuredMiB *int64       // GPU memory in use now less what the swap evicts; nil when not read
-	RetryAfter  int          // seconds
 }
 
 func (e *ReserveError) Error() string {
@@ -360,20 +355,13 @@ func (e *ReserveError) Probe() string {
 	return probe
 }
 
-func (e *ReserveError) StatusCode() int { return http.StatusServiceUnavailable }
+func (e *ReserveError) StatusCode() int { return http.StatusTooManyRequests }
 
-func (e *ReserveError) Header() http.Header {
-	h := http.Header{}
-	h.Set("Content-Type", "application/json")
-	h.Set("Retry-After", strconv.Itoa(max(e.RetryAfter, 1)))
-	return h
-}
+func (e *ReserveError) Header() http.Header { return refusalHeader() }
 
-func (e *ReserveError) Body() []byte {
-	return swaputil.NewErrorEnvelope(e.StatusCode(), e.Error(), "tenant_vram_reserve").JSON()
-}
+func (e *ReserveError) Body() []byte { return refusalBody(e.Error(), codeVRAMReserve) }
 
-var _ swaputil.HTTPError = (*ReserveError)(nil)
+func (e *ReserveError) RefusalCode() string { return codeVRAMReserve }
 
 // VRAMStatus is the VRAM part of GET /api/tenants. TotalMiB is null when
 // hardware detection found no accelerator memory. MeasuredMiB and UnknownMiB

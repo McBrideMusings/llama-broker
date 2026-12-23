@@ -24,6 +24,9 @@ type Store interface {
 	Close() error
 }
 
+// RefusedHistoryLimit is how many refused requests Prune keeps.
+const RefusedHistoryLimit = 100
+
 // ActivityRepository persists and queries activity log entries.
 type ActivityRepository interface {
 	// Insert stores an entry and returns it with its assigned ID. A zero
@@ -38,7 +41,8 @@ type ActivityRepository interface {
 	// Stats aggregates totals and speed histograms over the matching entries.
 	Stats(ctx context.Context, query ActivityStatsQuery) (ActivityStats, error)
 
-	// Prune deletes all but the newest maxRows entries. A maxRows of zero or
-	// less is a no-op.
+	// Prune keeps the newest maxRows served entries (all of them when maxRows
+	// is zero or less) and, counted separately, the newest RefusedHistoryLimit
+	// refused ones, so refusals never push served requests out.
 	Prune(ctx context.Context, maxRows int) error
 }

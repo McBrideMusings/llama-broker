@@ -11,12 +11,14 @@ import (
 
 	"github.com/mostlygeek/llama-swap/internal/config"
 	"github.com/mostlygeek/llama-swap/internal/logmon"
+	"github.com/mostlygeek/llama-swap/internal/swaputil"
 )
 
 type waitingResult struct {
-	code int
-	body string
-	at   time.Time
+	code    int
+	body    string
+	at      time.Time
+	refused string
 }
 
 // waitingRig runs lo and hi as tenants sharing one swap group, neither with a
@@ -63,7 +65,8 @@ tenants:
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			rt.ServeHTTP(rec, req)
-			out <- waitingResult{rec.Code, rec.Body.String(), time.Now()}
+			data, _ := swaputil.ReadContext(req.Context())
+			out <- waitingResult{rec.Code, rec.Body.String(), time.Now(), data.Metadata[swaputil.RefusedKey]}
 		}()
 		return out
 	}, logs
@@ -82,8 +85,11 @@ func TestTenants_WaitingRequestStopsNewLowerOnes(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 
 	late := <-chat("lo", "")
-	if late.code != http.StatusServiceUnavailable || !strings.Contains(late.body, "waiting for the GPU") {
-		t.Fatalf("lo while hi waits: %d %s, want a 503 naming the waiting request", late.code, late.body)
+	if late.code != http.StatusTooManyRequests || !strings.Contains(late.body, "waiting for the GPU") {
+		t.Fatalf("lo while hi waits: %d %s, want a 429 naming the waiting request", late.code, late.body)
+	}
+	if late.refused != "tenant_blocked" {
+		t.Fatalf("refused request is marked %q, want tenant_blocked", late.refused)
 	}
 	r, h := <-running, <-hi
 	if r.code != http.StatusOK {
@@ -95,7 +101,7 @@ func TestTenants_WaitingRequestStopsNewLowerOnes(t *testing.T) {
 }
 
 // With interruptAfter the running lo request is cut off once hi has waited that
-// long, and gets the tenant 503.
+// long, and gets the tenant 429.
 func TestTenants_InterruptAfterCutsOffRunningRequest(t *testing.T) {
 	chat, logs := waitingRig(t, "interruptAfter: 1")
 	if r := <-chat("lo", ""); r.code != http.StatusOK {
@@ -119,8 +125,11 @@ func TestTenants_InterruptAfterCutsOffRunningRequest(t *testing.T) {
 	}
 	select {
 	case r := <-running:
-		if r.code != http.StatusServiceUnavailable || !strings.Contains(r.body, "cut off") {
-			t.Fatalf("cut off lo request: %d %q, want the tenant 503", r.code, r.body)
+		if r.code != http.StatusTooManyRequests || !strings.Contains(r.body, "cut off") {
+			t.Fatalf("cut off lo request: %d %q, want the tenant 429", r.code, r.body)
+		}
+		if r.refused != "tenant_blocked" {
+			t.Fatalf("cut off request is marked %q, want tenant_blocked", r.refused)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("cut off lo request never returned")

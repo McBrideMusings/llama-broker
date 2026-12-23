@@ -552,6 +552,7 @@ func (b *baseRouter) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if admissionErr != nil {
+		swaputil.MarkRefusal(req.Context(), admissionErr)
 		swaputil.SendError(w, req, admissionErr)
 		return
 	}
@@ -616,6 +617,7 @@ func (b *baseRouter) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	case resp = <-hr.Respond:
 		// Pass the dispatch error in so it is framed into the stream before
 		// release fences the writer; a nil error just ends the stream.
+		swaputil.MarkRefusal(req.Context(), resp.Err)
 		finishLoading(resp.Err)
 	case <-req.Context().Done():
 		// The client is gone, so there is nobody to report to.

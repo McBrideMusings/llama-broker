@@ -132,8 +132,8 @@ func TestTenants_LowerTenantHeldOrRefusedWhileHigherWantsGPU(t *testing.T) {
 				t.Fatalf("refuse=%v for onBlocked=%s", refuse, onBlocked)
 			}
 			var httpErr swaputil.HTTPError
-			if !errors.As(reason, &httpErr) || httpErr.StatusCode() != http.StatusServiceUnavailable {
-				t.Fatalf("reason %v is not a 503 HTTPError", reason)
+			if !errors.As(reason, &httpErr) || httpErr.StatusCode() != http.StatusTooManyRequests {
+				t.Fatalf("reason %v is not a 429 HTTPError", reason)
 			}
 			if !strings.Contains(reason.Error(), "tenant hi (priority 10)") {
 				t.Fatalf("reason %q does not name the blocking tenant", reason)

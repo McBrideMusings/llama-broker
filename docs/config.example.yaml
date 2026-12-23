@@ -59,6 +59,8 @@ logToStdout: "proxy"
 #   path: /path/to/file.sqlite
 
 # metricsMaxInMemory: maximum number of metrics to keep in memory
+# - requests a tenant rule refuses are not counted: the newest 100 of them are
+#   kept apart, with or without store.path
 # - optional, default: 1000
 # - controls how many metrics are stored in memory before older ones are discarded
 # - useful for limiting memory usage when processing large volumes of metrics
@@ -702,7 +704,7 @@ hooks:
 # tenants: GPU workloads ranked by priority
 # - optional, default: empty dictionary
 # - while a tenant's condition is true it wants the GPU: a request for a model of
-#   a lower-priority tenant is held (or refused with HTTP 503), and running models
+#   a lower-priority tenant is held (or refused with HTTP 429), and running models
 #   of lower tenants are drained and stopped before the higher tenant loads
 # - while a request for a tenant's model is queued, a new request for a
 #   lower-priority model that its load would push out is held or refused too
@@ -772,7 +774,8 @@ tenants:
     # request waiting for it
     # - optional, default: hold
     # - hold: wait in the queue until the higher tenant no longer blocks it
-    # - refuse: fail at once with HTTP 503 naming the tenant that holds the GPU
+    # - refuse: fail at once with HTTP 429 and Retry-After 65, naming the tenant
+    #   that holds the GPU
     onBlocked: hold
 
     # interruptAfter: seconds a queued request for this tenant waits for lower

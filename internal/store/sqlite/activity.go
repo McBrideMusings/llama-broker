@@ -188,16 +188,31 @@ func (r *activityRepository) speedValues(ctx context.Context, where string, args
 }
 
 func (r *activityRepository) Prune(ctx context.Context, maxRows int) error {
-	if maxRows <= 0 {
-		return nil
+	if maxRows > 0 {
+		if err := r.pruneKind(ctx, false, maxRows); err != nil {
+			return err
+		}
 	}
-	// AUTOINCREMENT ids are monotonic and never reused, so the rows beyond
-	// the newest maxRows are exactly those with id <= MAX(id) - maxRows.
-	// One statement keeps the per-insert prune cheap; if ids ever become
-	// sparse this retains fewer than maxRows rows, which is fine for a
-	// bounded recent-activity cap.
-	if _, err := r.db.ExecContext(ctx,
-		`DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - ?`, maxRows,
+	return r.pruneKind(ctx, true, store.RefusedHistoryLimit)
+}
+
+// refusedRow is 1 for a row whose metadata carries swaputil.RefusedKey. The
+// json_valid guard covers rows without metadata, which store "". It is the
+// expression of idx_activity_refused, so the two must match.
+const refusedRow = `(CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.refused') IS NOT NULL ELSE 0 END)`
+
+// pruneKind deletes all but the newest keep rows of one kind. With keep rows or
+// fewer the subquery is NULL and nothing matches.
+func (r *activityRepository) pruneKind(ctx context.Context, refused bool, keep int) error {
+	// The kind is a literal: SQLite uses the partial index only then.
+	kind := refusedRow + " = 0"
+	if refused {
+		kind = refusedRow + " = 1"
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		DELETE FROM activity WHERE `+kind+` AND id <= (
+			SELECT id FROM activity WHERE `+kind+` ORDER BY id DESC LIMIT 1 OFFSET ?
+		)`, keep,
 	); err != nil {
 		return fmt.Errorf("prune activity: %w", err)
 	}

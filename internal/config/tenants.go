@@ -43,7 +43,7 @@ type TenantConfig struct {
 	Interval int `yaml:"interval"`
 	// OnBlocked is what a request for one of this tenant's models gets while a
 	// higher tenant wants the GPU: "hold" (wait, the default) or "refuse"
-	// (HTTP 503).
+	// (HTTP 429).
 	OnBlocked string `yaml:"onBlocked"`
 
 	// InterruptAfter is how long, in seconds, a queued request for this tenant

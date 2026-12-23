@@ -18,7 +18,7 @@ type Action string
 
 const (
 	ActionHold   Action = "hold"   // a request waits in the queue
-	ActionRefuse Action = "refuse" // a request fails with a 503
+	ActionRefuse Action = "refuse" // a request fails with a 429
 	ActionDrain  Action = "drain"  // a step of draining a tenant before its stop
 	ActionStop   Action = "stop"   // a tenant's running models are stopped
 	ActionLoad   Action = "load"   // a tenant's model starts loading

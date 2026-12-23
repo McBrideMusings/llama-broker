@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mostlygeek/llama-swap/internal/store"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStore_InsertListAndFilterActivity(t *testing.T) {
@@ -437,4 +438,38 @@ func TestStore_NewFileUsesWAL(t *testing.T) {
 	if mode != "wal" {
 		t.Fatalf("journal_mode = %q, want wal", mode)
 	}
+}
+
+func TestStore_PruneActivityCountsRefusalsApart(t *testing.T) {
+	ctx := context.Background()
+	st, err := New("")
+	require.NoError(t, err)
+	defer st.Close()
+
+	insert := func(model string, metadata map[string]string) {
+		_, err := st.Activity().Insert(ctx, store.ActivityLogEntry{Model: model, Metadata: metadata})
+		require.NoError(t, err)
+	}
+	count := func(model string) int {
+		page, err := st.Activity().List(ctx, store.ActivityQuery{ActivityFilter: store.ActivityFilter{Models: []string{model}}})
+		require.NoError(t, err)
+		return page.Total
+	}
+	insert("served", nil)
+	insert("served", map[string]string{"fifo_priority": "0"})
+	insert("served", nil)
+	for range store.RefusedHistoryLimit + 5 {
+		insert("refused", map[string]string{"refused": "tenant_blocked"})
+	}
+
+	require.NoError(t, st.Activity().Prune(ctx, 2))
+	require.Equal(t, 2, count("served"))
+	require.Equal(t, store.RefusedHistoryLimit, count("refused"))
+
+	// No cap on served requests: only refusals are trimmed.
+	insert("served", nil)
+	insert("refused", map[string]string{"refused": "tenant_blocked"})
+	require.NoError(t, st.Activity().Prune(ctx, 0))
+	require.Equal(t, 3, count("served"))
+	require.Equal(t, store.RefusedHistoryLimit, count("refused"))
 }

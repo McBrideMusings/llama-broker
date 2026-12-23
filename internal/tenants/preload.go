@@ -17,7 +17,7 @@ type preloadMark struct {
 
 // WithPreload marks ctx as a hooks.on_startup.preload request. The tenant gate
 // holds such a request whatever its tenant's onBlocked says: a preload is sent
-// once and has no client to retry after a 503.
+// once and has no client to retry after a refusal.
 func WithPreload(ctx context.Context) context.Context {
 	return context.WithValue(ctx, preloadKey{}, &preloadMark{held: make(chan struct{})})
 }

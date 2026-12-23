@@ -4,7 +4,7 @@ summary: Make ComfyUI a tenant whose busy probe reads its queue and whose drain 
 category: guides
 tags: [comfyui, tenants, drain, busy, queue, free, vram, render, swap, preempt]
 config_keys: [tenants.*.models, tenants.*.priority, tenants.*.condition, tenants.*.busy, tenants.*.drain, tenants.*.interval, models.*.unloadTimeout, models.*.proxy, models.*.cmdStop]
-updated: 2026-10-05
+updated: 2026-12-23
 ---
 
 # ComfyUI as a tenant that finishes its renders before giving up the GPU
@@ -108,7 +108,7 @@ probe's raw reading, and `held: 1` for the waiting prompt.
   through llama-swap reach the tenant gate. A client talking to port 8188
   directly still queues work, and the drain then waits for it.
 - **A held prompt times out in the browser.** It waits as long as the higher
-  tenant wants the GPU. Give `comfy` `onBlocked: refuse` to answer 503 at once
+  tenant wants the GPU. Give `comfy` `onBlocked: refuse` to answer 429 at once
   instead.
 - **The websocket and the static assets of an open tab** do not reload
   ComfyUI after the drain; `guides/upstreams/comfyui` explains why.

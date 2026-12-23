@@ -42,8 +42,8 @@ func TestTenants_ReserveHoldsLoadThatCutsIntoIt(t *testing.T) {
 	if !errors.As(reason, &re) || refuse {
 		t.Fatalf("small with big running: reason %v refuse %v, want a held ReserveError", reason, refuse)
 	}
-	if re.StatusCode() != http.StatusServiceUnavailable {
-		t.Errorf("status %d want 503", re.StatusCode())
+	if re.StatusCode() != http.StatusTooManyRequests {
+		t.Errorf("status %d want 429", re.StatusCode())
 	}
 	wantReason := "model small-model (tenant small) is blocked: its vram 1000 MiB plus 6000 MiB of running tenants plus vramReserve 2000 MiB is 9000 MiB, over the 8000 MiB total"
 	if reason.Error() != wantReason {
@@ -168,7 +168,7 @@ func TestTenants_ReserveCountsModelVRAMOutsideTenants(t *testing.T) {
 	if reason, _ := m.Block(t.Context(), "llm", []string{"llm"}); reason != nil {
 		t.Fatalf("running llm blocked: %v", reason)
 	}
-	// 600 + 7000 + 1000 = 8600 > 8000. No tenant, so refused with the 503.
+	// 600 + 7000 + 1000 = 8600 > 8000. No tenant, so refused with the 429.
 	reason, refuse := m.Block(t.Context(), "big", []string{"embed"})
 	var re *ReserveError
 	if !errors.As(reason, &re) || !refuse || re.Tenant != "" {

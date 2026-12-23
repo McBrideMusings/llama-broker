@@ -74,8 +74,13 @@ func (mp *metricsMonitor) queueMetrics(metric ActivityLogEntry) (ActivityLogEntr
 		mp.warnf("failed to persist activity metric: %v", err)
 		return ActivityLogEntry{}, false
 	}
+	// A persistent store keeps every served request; refusals are capped in both.
+	maxServed := 0
 	if mp.store.IsInMemory() {
-		if err := mp.store.Activity().Prune(ctx, mp.maxMetrics); err != nil {
+		maxServed = mp.maxMetrics
+	}
+	if maxServed > 0 || metric.Metadata[swaputil.RefusedKey] != "" {
+		if err := mp.store.Activity().Prune(ctx, maxServed); err != nil {
 			mp.warnf("failed to prune activity metrics: %v", err)
 		}
 	}
@@ -181,6 +186,19 @@ func (mp *metricsMonitor) record(modelID string, r *http.Request, recorder *resp
 	if recorder.Status() == swaputil.StatusClientClosedRequest {
 		mp.debugf("metrics: client disconnected before response, path=%s", r.URL.Path)
 		tm.ErrorMsg = "client disconnected before response"
+		queueAndEmit()
+		return
+	}
+
+	// A refused request keeps no capture, so refusals cannot push the captures
+	// of served ones out. The gate's decision log already records each one. A
+	// loading stream carries a late refusal inside a 200.
+	if code := tm.Metadata[swaputil.RefusedKey]; code != "" {
+		tm.ErrorMsg = "refused: " + code
+		if recorder.Status() != http.StatusOK {
+			decoded, decErr := mp.decodeResponseBody(recorder, r.URL.Path)
+			tm.ErrorMsg = failedErrorMessage(recorder.Status(), decoded, decErr)
+		}
 		queueAndEmit()
 		return
 	}

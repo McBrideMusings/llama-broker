@@ -4,7 +4,7 @@ summary: Use logs, metrics, captures and the Activity view to diagnose requests 
 category: guides
 tags: [operations, logs, metrics, activity, captures, stdout, http]
 config_keys: [logLevel, logToStdout, metricsMaxInMemory, captureBuffer]
-updated: 2026-09-25
+updated: 2026-12-23
 ---
 
 # Observability, storage and Activity
@@ -13,6 +13,10 @@ Use the Activity view for recent request timing and model events, logs for
 process and proxy failures, and metrics for trends. `metricsMaxInMemory` and
 `captureBuffer` bound retained in-memory data; increase them only when the
 memory cost is acceptable.
+
+`metricsMaxInMemory` counts served requests only. Requests a tenant rule
+refuses are capped apart at the newest 100, also with `store.path` set; see
+`guides/routing/tenants`.
 
 ```yaml
 logLevel: debug

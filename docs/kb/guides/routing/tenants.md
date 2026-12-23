@@ -4,7 +4,7 @@ summary: Rank GPU workloads by priority so a higher one holds or refuses lower m
 category: guides
 tags: [tenants, priority, idle, gpu, drain, busy, condition, preempt, hold, refuse, comfyui, vram, reserve, preload, startup]
 config_keys: [tenants, tenants.*.models, tenants.*.groups, tenants.*.priority, tenants.*.idleLoad, tenants.*.vram, tenants.*.condition, tenants.*.busy, tenants.*.drain, tenants.*.interval, tenants.*.onBlocked, tenants.*.interruptAfter, vramReserve, vramExternal, models.*.vram, unloadTimeout, hooks.on_startup.preload]
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Sharing one GPU between workloads with tenants
@@ -15,9 +15,8 @@ models (directly or through routing groups) and has a `priority`. While its
 `condition` reads true, the tenant wants the GPU, and three things happen:
 
 1. A request for a model of a lower-priority tenant is held in the queue
-   (`onBlocked: hold`, the default) or refused with HTTP 503
-   (`onBlocked: refuse`). The 503 body names both tenants and sets
-   `Retry-After` to the blocking tenant's `interval`.
+   (`onBlocked: hold`, the default) or refused with HTTP 429 and
+   `Retry-After: 65` (`onBlocked: refuse`). The body names both tenants.
 2. Each running model of a lower tenant is drained, then stopped.
 3. A request for the higher tenant's own models waits until those lower
    models have stopped, so it never loads next to them.
@@ -28,7 +27,7 @@ The full ComfyUI recipe, with why each setting is there, is
 
 A blocked preload from `hooks.on_startup.preload` is held, never refused,
 even under `onBlocked: refuse`: it is sent once and has nobody to retry
-after a 503, so it waits in the queue and loads when the gate opens. Its
+after a refusal, so it waits in the queue and loads when the gate opens. Its
 decision line reads `action=hold` with a reason starting `preload held,
 onBlocked: refuse does not apply to preloads`. Preloads go out one at a
 time in list order, each waiting for the one before it to load. A held
@@ -59,6 +58,19 @@ tenants:
     onBlocked: refuse
 ```
 
+## What a refused client does
+
+The wait is over a minute on purpose. Hindsight puts a job refused this way
+back in its queue without counting a retry. The OpenAI Python SDK, from
+2.52.0, waits the 65 seconds and tries again, two times by default, so a call
+fails after about two minutes of refusals. Older versions ignore a
+`Retry-After` over 60 seconds: they retry on their own short backoff and then
+fail. Use `onBlocked: hold` for a client that should wait in the queue
+instead.
+
+The request history keeps the newest 100 refused requests, counted apart from
+served ones, and no captured body for them.
+
 ## Requests waiting for the GPU
 
 A tenant does not need a `condition` to be ahead of lower ones. While a
@@ -66,7 +78,7 @@ request for one of its models waits in the queue, a new request for a lower
 tenant's model is held or refused (per its `onBlocked`) if that wait is for
 it: loading the higher model would unload the lower one. Without this, a
 steady stream of requests keeps the lower model busy and the higher one never
-loads. Requests already being answered finish first. The 503 and the decision
+loads. Requests already being answered finish first. The 429 and the decision
 line say `has a request waiting for the GPU`, and `GET /api/tenants` shows
 `"waiting": true` on the higher tenant. A higher request held by the VRAM
 checks below holds nothing back.
@@ -88,8 +100,8 @@ tenants:
     onBlocked: refuse
 ```
 
-A cut-off request that had not started answering gets a 503 with
-`Retry-After`. A streaming answer just ends early. A lower tenant with a
+A cut-off request that had not started answering gets a 429 with
+`Retry-After: 65`. A streaming answer just ends early. A lower tenant with a
 `busy` probe still drains before its stop, so the probe delays the cut.
 
 ## Probes and actions
@@ -233,7 +245,7 @@ holds the load when either is over the total:
    (reused for at most 2 s), less the declared `vram` of what the load's own
    swap evicts, plus the loaded model's own `vram`, plus the reserve.
 
-A held load waits in the queue, or is refused with a 503 and `Retry-After`
+A held load waits in the queue, or is refused with a 429 and `Retry-After`
 under `onBlocked: refuse`. A model outside every tenant has no `onBlocked`, so
 it is always refused. Models that the load's own swap evicts don't count in the
 declared figure, and a model or tenant that is already running is never held.
@@ -266,7 +278,7 @@ tenants: decision time=2026-10-05T14:02:11Z tenant=chat model=qwen action=hold p
   starts.
 - **Lower models wait right after startup.** Until a higher tenant's first
   condition probe finishes, its lower tenants' requests are held, and under
-  `onBlocked: refuse` get a 503 of type `tenant_condition_pending`. The
+  `onBlocked: refuse` get a 429 with code `tenant_condition_pending`. The
   decision line's probe reads `condition of <name>: not read yet`. A slow
   probe holds them for up to `interval` seconds.
 - **A model outside every tenant still loads.** Tenants never hold or drain

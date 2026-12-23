@@ -14,14 +14,12 @@ import (
 	"net/http"
 	"slices"
 	"sort"
-	"strconv"
 	"sync"
 	"time"
 
 	"github.com/mostlygeek/llama-swap/internal/config"
 	"github.com/mostlygeek/llama-swap/internal/logmon"
 	"github.com/mostlygeek/llama-swap/internal/process"
-	"github.com/mostlygeek/llama-swap/internal/swaputil"
 )
 
 // Router is what the Manager needs from the local router.
@@ -162,7 +160,7 @@ func (m *Manager) Start(ctx context.Context, r Router) {
 // targets, less those the swap evicts.
 //
 // ctx is the request's context. A preload (WithPreload) is never refused: a
-// refusal becomes a hold, since a preload has no client to retry after a 503.
+// refusal becomes a hold, since a preload has no client to retry after a refusal.
 func (m *Manager) Block(ctx context.Context, model string, alongside []string, waiting ...string) (reason error, refuse bool) {
 	reason, refuse = m.block(model, alongside, waiting)
 	if refused := refuseIdleLoad(ctx, reason); refused {
@@ -184,7 +182,7 @@ func (m *Manager) block(model string, alongside, waiting []string) (reason error
 	defer m.mu.Unlock()
 	if t == nil {
 		// A model outside every tenant has no onBlocked setting: it is refused
-		// with the 503 and Retry-After rather than held.
+		// with the 429 and Retry-After rather than held.
 		if err := m.reserveBlockLocked(nil, model, alongside, meas); err != nil {
 			return err, true
 		}
@@ -193,17 +191,17 @@ func (m *Manager) block(model string, alongside, waiting []string) (reason error
 
 	if h := m.blockerLocked(t); h != nil {
 		err := &BlockedError{Model: model, Tenant: t.name, Priority: t.cfg.Priority,
-			By: h.name, ByPriority: h.cfg.Priority, RetryAfter: h.cfg.Interval}
+			By: h.name, ByPriority: h.cfg.Priority}
 		return err, t.cfg.OnBlocked == config.TenantOnBlockedRefuse
 	}
 	if h := m.pendingLocked(t); h != nil {
 		err := &PendingError{Model: model, Tenant: t.name, Priority: t.cfg.Priority,
-			By: h.name, ByPriority: h.cfg.Priority, RetryAfter: h.cfg.Interval}
+			By: h.name, ByPriority: h.cfg.Priority}
 		return err, t.cfg.OnBlocked == config.TenantOnBlockedRefuse
 	}
 	if h := m.waiterLocked(t, waiting); h != nil {
 		err := &BlockedError{Model: model, Tenant: t.name, Priority: t.cfg.Priority,
-			By: h.name, ByPriority: h.cfg.Priority, RetryAfter: h.cfg.Interval, Waiting: true}
+			By: h.name, ByPriority: h.cfg.Priority, Waiting: true}
 		return err, t.cfg.OnBlocked == config.TenantOnBlockedRefuse
 	}
 	if t.wants && m.router != nil {
@@ -429,14 +427,13 @@ func (m *Manager) drain(t *tenant, model string, unloadTimeout time.Duration) {
 }
 
 // BlockedError is the reason a request is held or refused. As an HTTP response
-// it is a 503 naming both tenants.
+// it is a 429 naming both tenants.
 type BlockedError struct {
 	Model      string
 	Tenant     string
 	Priority   int
 	By         string
 	ByPriority int
-	RetryAfter int // seconds
 	// Waiting says By has a request waiting for the GPU rather than a true
 	// condition.
 	Waiting bool
@@ -451,17 +448,10 @@ func (e *BlockedError) Error() string {
 		e.Model, e.Tenant, e.Priority, e.By, e.ByPriority, want)
 }
 
-func (e *BlockedError) StatusCode() int { return http.StatusServiceUnavailable }
+func (e *BlockedError) StatusCode() int { return http.StatusTooManyRequests }
 
-func (e *BlockedError) Header() http.Header {
-	h := http.Header{}
-	h.Set("Content-Type", "application/json")
-	h.Set("Retry-After", strconv.Itoa(max(e.RetryAfter, 1)))
-	return h
-}
+func (e *BlockedError) Header() http.Header { return refusalHeader() }
 
-func (e *BlockedError) Body() []byte {
-	return swaputil.NewErrorEnvelope(e.StatusCode(), e.Error(), "tenant_blocked").JSON()
-}
+func (e *BlockedError) Body() []byte { return refusalBody(e.Error(), codeBlocked) }
 
-var _ swaputil.HTTPError = (*BlockedError)(nil)
+func (e *BlockedError) RefusalCode() string { return codeBlocked }
