@@ -1,3 +1,4 @@
+import { createParser, type EventSourceMessage } from "eventsource-parser";
 import type { ChatMessage, ContentPart } from "./types";
 import { playgroundSessionHeaders } from "./playgroundSession";
 
@@ -331,13 +332,7 @@ export function normalizeResponsesStop(event: string, response: unknown): string
 }
 
 // Exported for tests.
-export function parseChatCompletionsLine(line: string): StreamChunk | null {
-  const trimmed = line.trim();
-  if (!trimmed || !trimmed.startsWith("data: ")) {
-    return null;
-  }
-
-  const data = trimmed.slice(6);
+export function parseChatCompletionsData(data: string): StreamChunk | null {
   if (data === "[DONE]") {
     return { content: "", done: true };
   }
@@ -365,98 +360,61 @@ export function parseChatCompletionsLine(line: string): StreamChunk | null {
   }
 }
 
-async function* parseChatCompletionsStream(
-  reader: ReadableStreamDefaultReader<Uint8Array>
-): AsyncGenerator<StreamChunk> {
+/** The server-sent events in a response body. */
+async function* readSSE(reader: ReadableStreamDefaultReader<Uint8Array>): AsyncGenerator<EventSourceMessage> {
   const decoder = new TextDecoder();
-  let buffer = "";
+  const events: EventSourceMessage[] = [];
+  const parser = createParser({ onEvent: (event) => events.push(event) });
 
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || "";
-
-    for (const line of lines) {
-      const result = parseChatCompletionsLine(line);
-      if (result?.done) {
-        yield result;
-        return;
-      }
-      if (result) {
-        yield result;
-      }
-    }
-  }
-
-  const result = parseChatCompletionsLine(buffer);
-  if (result && !result.done) {
-    yield result;
+    // The added blank line delivers a last event the server never terminated.
+    parser.feed(done ? decoder.decode() + "\n\n" : decoder.decode(value, { stream: true }));
+    yield* events.splice(0);
+    if (done) return;
   }
 }
 
-function parseSSEEventBlock(block: string): { event: string; data: string } | null {
-  let event = "";
-  const dataLines: string[] = [];
-  for (const rawLine of block.split("\n")) {
-    const line = rawLine.replace(/\r$/, "");
-    if (!line || line.startsWith(":")) continue;
-    if (line.startsWith("event:")) {
-      event = line.slice(6).trim();
-    } else if (line.startsWith("data:")) {
-      dataLines.push(line.slice(5).trim());
-    }
+async function* parseChatCompletionsStream(
+  reader: ReadableStreamDefaultReader<Uint8Array>
+): AsyncGenerator<StreamChunk> {
+  for await (const { data } of readSSE(reader)) {
+    const result = parseChatCompletionsData(data);
+    if (result) yield result;
+    if (result?.done) return;
   }
-  if (dataLines.length === 0 && !event) return null;
-  return { event, data: dataLines.join("\n") };
 }
 
 async function* parseMessagesStream(
   reader: ReadableStreamDefaultReader<Uint8Array>
 ): AsyncGenerator<StreamChunk> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split("\n\n");
-    buffer = blocks.pop() || "";
-
-    for (const block of blocks) {
-      const parsed = parseSSEEventBlock(block);
-      if (!parsed) continue;
-      if (parsed.event === "message_stop") {
-        yield { content: "", done: true };
-        return;
+  for await (const parsed of readSSE(reader)) {
+    if (parsed.event === "message_stop") {
+      yield { content: "", done: true };
+      return;
+    }
+    if (!parsed.data) continue;
+    try {
+      const json = JSON.parse(parsed.data);
+      // Input tokens arrive on message_start; output tokens and the stop
+      // reason on message_delta.
+      if (parsed.event === "message_start" || parsed.event === "message_delta") {
+        const usage = parseUsageObject(parsed.event === "message_start" ? json.message?.usage : json.usage);
+        const finish_reason =
+          parsed.event === "message_delta" ? normalizeAnthropicStopReason(json.delta?.stop_reason) : undefined;
+        if (usage || finish_reason) yield { content: "", usage, finish_reason, done: false };
+        continue;
       }
-      if (!parsed.data) continue;
-      try {
-        const json = JSON.parse(parsed.data);
-        // Input tokens arrive on message_start; output tokens and the stop
-        // reason on message_delta.
-        if (parsed.event === "message_start" || parsed.event === "message_delta") {
-          const usage = parseUsageObject(parsed.event === "message_start" ? json.message?.usage : json.usage);
-          const finish_reason =
-            parsed.event === "message_delta" ? normalizeAnthropicStopReason(json.delta?.stop_reason) : undefined;
-          if (usage || finish_reason) yield { content: "", usage, finish_reason, done: false };
-          continue;
-        }
-        if (parsed.event !== "content_block_delta") continue;
-        const delta = json.delta;
-        if (!delta) continue;
-        if (delta.type === "text_delta" && delta.text) {
-          yield { content: delta.text, done: false };
-        } else if (delta.type === "thinking_delta" && delta.thinking) {
-          yield { content: "", reasoning_content: delta.thinking, done: false };
-        }
-      } catch {
-        // ignore malformed event
+      if (parsed.event !== "content_block_delta") continue;
+      const delta = json.delta;
+      if (!delta) continue;
+      if (delta.type === "text_delta" && delta.text) {
+        yield { content: delta.text, done: false };
+      } else if (delta.type === "thinking_delta" && delta.thinking) {
+        yield { content: "", reasoning_content: delta.thinking, done: false };
       }
+    } catch {
+      // ignore malformed event
     }
   }
 }
@@ -464,42 +422,28 @@ async function* parseMessagesStream(
 async function* parseResponsesStream(
   reader: ReadableStreamDefaultReader<Uint8Array>
 ): AsyncGenerator<StreamChunk> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split("\n\n");
-    buffer = blocks.pop() || "";
-
-    for (const block of blocks) {
-      const parsed = parseSSEEventBlock(block);
-      if (!parsed) continue;
-      if (!parsed.data) continue;
-      try {
-        const json = JSON.parse(parsed.data);
-        if (
-          parsed.event === "response.completed" ||
-          parsed.event === "response.incomplete" ||
-          parsed.event === "response.failed"
-        ) {
-          const usage = parseUsageObject(json.response?.usage);
-          const finish_reason = normalizeResponsesStop(parsed.event, json.response);
-          if (usage || finish_reason) yield { content: "", usage, finish_reason, done: false };
-          yield { content: "", done: true };
-          return;
-        }
-        if (parsed.event === "response.output_text.delta" && json.delta) {
-          yield { content: json.delta, done: false };
-        } else if (parsed.event === "response.reasoning_summary_text.delta" && json.delta) {
-          yield { content: "", reasoning_content: json.delta, done: false };
-        }
-      } catch {
-        // ignore malformed event
+  for await (const parsed of readSSE(reader)) {
+    if (!parsed.data) continue;
+    try {
+      const json = JSON.parse(parsed.data);
+      if (
+        parsed.event === "response.completed" ||
+        parsed.event === "response.incomplete" ||
+        parsed.event === "response.failed"
+      ) {
+        const usage = parseUsageObject(json.response?.usage);
+        const finish_reason = normalizeResponsesStop(parsed.event, json.response);
+        if (usage || finish_reason) yield { content: "", usage, finish_reason, done: false };
+        yield { content: "", done: true };
+        return;
       }
+      if (parsed.event === "response.output_text.delta" && json.delta) {
+        yield { content: json.delta, done: false };
+      } else if (parsed.event === "response.reasoning_summary_text.delta" && json.delta) {
+        yield { content: "", reasoning_content: json.delta, done: false };
+      }
+    } catch {
+      // ignore malformed event
     }
   }
 }

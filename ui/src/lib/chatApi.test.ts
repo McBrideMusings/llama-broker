@@ -3,20 +3,20 @@ import {
   buildRequest,
   normalizeAnthropicStopReason,
   normalizeResponsesStop,
-  parseChatCompletionsLine,
+  parseChatCompletionsData,
   type ChatOptions,
   type ToolDefinition,
 } from "./chatApi";
 import type { ChatMessage, ToolCall } from "./types";
 
-const sse = (payload: unknown) => `data: ${JSON.stringify(payload)}`;
+const sse = (payload: unknown) => JSON.stringify(payload);
 
 const delta = (d: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   sse({ choices: [{ delta: d, ...extra }] });
 
-describe("parseChatCompletionsLine", () => {
+describe("parseChatCompletionsData", () => {
   it("reads a text delta", () => {
-    expect(parseChatCompletionsLine(delta({ content: "hi" }))).toEqual({
+    expect(parseChatCompletionsData(delta({ content: "hi" }))).toEqual({
       content: "hi",
       reasoning_content: "",
       tool_calls: undefined,
@@ -26,8 +26,8 @@ describe("parseChatCompletionsLine", () => {
   });
 
   it("reads reasoning under either key", () => {
-    expect(parseChatCompletionsLine(delta({ reasoning_content: "a" }))?.reasoning_content).toBe("a");
-    expect(parseChatCompletionsLine(delta({ reasoning: "b" }))?.reasoning_content).toBe("b");
+    expect(parseChatCompletionsData(delta({ reasoning_content: "a" }))?.reasoning_content).toBe("a");
+    expect(parseChatCompletionsData(delta({ reasoning: "b" }))?.reasoning_content).toBe("b");
   });
 
   // The old parser returned null for anything that was not text or reasoning,
@@ -38,28 +38,28 @@ describe("parseChatCompletionsLine", () => {
       tool_calls: [{ index: 0, id: "a", function: { name: "get_doc", arguments: "{}" } }],
     });
 
-    const chunk = parseChatCompletionsLine(line);
+    const chunk = parseChatCompletionsData(line);
     expect(chunk?.tool_calls).toEqual([{ index: 0, id: "a", function: { name: "get_doc", arguments: "{}" } }]);
     expect(chunk?.content).toBe("");
     expect(chunk?.done).toBe(false);
   });
 
   it("reads a finish_reason with an empty delta", () => {
-    expect(parseChatCompletionsLine(delta({}, { finish_reason: "tool_calls" }))?.finish_reason).toBe("tool_calls");
+    expect(parseChatCompletionsData(delta({}, { finish_reason: "tool_calls" }))?.finish_reason).toBe("tool_calls");
   });
 
   it("ignores tool_calls that is not an array", () => {
-    expect(parseChatCompletionsLine(delta({ content: "x", tool_calls: "nope" }))?.tool_calls).toBeUndefined();
+    expect(parseChatCompletionsData(delta({ content: "x", tool_calls: "nope" }))?.tool_calls).toBeUndefined();
   });
 
   it("marks [DONE]", () => {
-    expect(parseChatCompletionsLine("data: [DONE]")).toEqual({ content: "", done: true });
+    expect(parseChatCompletionsData("[DONE]")).toEqual({ content: "", done: true });
   });
 
   // The include_usage chunk has an empty choices array and nothing else.
   it("reads a usage-only chunk", () => {
     const line = sse({ choices: [], usage: { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 } });
-    const chunk = parseChatCompletionsLine(line);
+    const chunk = parseChatCompletionsData(line);
     expect(chunk?.usage).toEqual({ prompt_tokens: 12, completion_tokens: 3 });
     expect(chunk?.content).toBe("");
     expect(chunk?.done).toBe(false);
@@ -73,7 +73,7 @@ describe("parseChatCompletionsLine", () => {
       usage: { prompt_tokens: 12, completion_tokens: 3 },
       timings: { prompt_n: 10, prompt_ms: 120.5, predicted_n: 4, predicted_ms: 800, predicted_per_second: 5 },
     });
-    expect(parseChatCompletionsLine(line)?.usage).toEqual({
+    expect(parseChatCompletionsData(line)?.usage).toEqual({
       prompt_tokens: 12,
       completion_tokens: 3,
       prompt_ms: 120.5,
@@ -86,7 +86,7 @@ describe("parseChatCompletionsLine", () => {
       choices: [],
       timings: { prompt_n: 4, cache_n: 13, prompt_ms: 50, predicted_n: 500, predicted_ms: 14500, draft_n: 120, draft_n_accepted: 96 },
     });
-    expect(parseChatCompletionsLine(line)?.usage).toEqual({
+    expect(parseChatCompletionsData(line)?.usage).toEqual({
       prompt_tokens: 17, // processed + cached
       cached_tokens: 13,
       completion_tokens: 500,
@@ -102,18 +102,18 @@ describe("parseChatCompletionsLine", () => {
       choices: [],
       usage: { prompt_tokens: 20, completion_tokens: 1, prompt_tokens_details: { cached_tokens: 15 } },
     });
-    expect(parseChatCompletionsLine(line)?.usage).toEqual({ prompt_tokens: 20, completion_tokens: 1, cached_tokens: 15 });
+    expect(parseChatCompletionsData(line)?.usage).toEqual({ prompt_tokens: 20, completion_tokens: 1, cached_tokens: 15 });
   });
 
   it("ignores malformed usage", () => {
     const withText = sse({ choices: [{ delta: { content: "x" } }], usage: "nope" });
-    expect(parseChatCompletionsLine(withText)?.usage).toBeUndefined();
-    expect(parseChatCompletionsLine(sse({ choices: [], usage: { prompt_tokens: "12" } }))).toBeNull();
+    expect(parseChatCompletionsData(withText)?.usage).toBeUndefined();
+    expect(parseChatCompletionsData(sse({ choices: [], usage: { prompt_tokens: "12" } }))).toBeNull();
   });
 
-  it("returns null for lines with nothing to report", () => {
-    for (const line of ["", "   ", ": keepalive", "event: message", "data: {not json", delta({})]) {
-      expect(parseChatCompletionsLine(line)).toBeNull();
+  it("returns null for data with nothing to report", () => {
+    for (const data of ["", "   ", "{not json", delta({})]) {
+      expect(parseChatCompletionsData(data)).toBeNull();
     }
   });
 });

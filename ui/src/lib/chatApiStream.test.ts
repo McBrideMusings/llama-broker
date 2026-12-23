@@ -24,7 +24,7 @@ function sseResponse(lines: string[]): Response {
 
 const badRequest = (text: string) => ({ ok: false, status: 400, text: async () => text }) as Response;
 const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string);
-const okStream = () => sseResponse([`data: {"choices":[{"delta":{"content":"ok"}}]}`, "data: [DONE]"]);
+const okStream = () => sseResponse([`data: {"choices":[{"delta":{"content":"ok"}}]}`, "", "data: [DONE]", ""]);
 
 async function collect(options?: ChatOptions): Promise<StreamChunk[]> {
   const out: StreamChunk[] = [];
@@ -154,5 +154,32 @@ describe("stop reasons on the other endpoints", () => {
     const chunks = await collect({ endpoint: "v1/responses" });
     expect(chunks.find((c) => c.finish_reason)?.finish_reason).toBe("length");
     expect(chunks.at(-1)?.done).toBe(true);
+  });
+});
+
+describe("server-sent event framing", () => {
+  /** A response whose body arrives in exactly these pieces. */
+  const pieces = (...parts: string[]) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const part of parts) controller.enqueue(new TextEncoder().encode(part));
+        controller.close();
+      },
+    });
+    return { ok: true, status: 200, body } as unknown as Response;
+  };
+  const chunk = (content: string) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}`;
+  const text = async (response: Response) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    return (await collect()).map((c) => c.content).join("");
+  };
+
+  it("reads CRLF line endings, comments and an event split mid-line", async () => {
+    const stream = `: keepalive\r\n\r\n${chunk("a")}\r\n\r\n${chunk("b")}\r\n\r\ndata: [DONE]\r\n\r\n`;
+    expect(await text(pieces(stream.slice(0, 25), stream.slice(25, 26), stream.slice(26)))).toBe("ab");
+  });
+
+  it("keeps a last event the server never terminated", async () => {
+    expect(await text(pieces(`${chunk("a")}\n\n`, chunk("b")))).toBe("ab");
   });
 });
