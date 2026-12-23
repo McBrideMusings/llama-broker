@@ -86,3 +86,32 @@ func TestTenants_PreloadMarksRequestContext(t *testing.T) {
 		t.Fatalf("gate reason = %v, want a held ReserveError", reason)
 	}
 }
+
+func TestTenants_LoadModelAcceptsUpstreamErrorStatus(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		status   int
+		upstream bool
+		want     bool
+	}{
+		{"served", http.StatusOK, true, true},
+		{"upstream has no page at /", http.StatusNotFound, true, true},
+		{"model did not start", http.StatusBadGateway, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			local := newStubRouter([]string{"m1"}, "")
+			local.serveHTTP = func(w http.ResponseWriter, r *http.Request) {
+				if tt.upstream {
+					swaputil.MarkUpstreamAnswered(r.Context())
+				}
+				w.WriteHeader(tt.status)
+			}
+			s := newTestServer(local, newStubRouter(nil, ""))
+			defer s.shutdownFn()
+
+			if got := s.loadModel(context.Background(), "m1"); got != tt.want {
+				t.Fatalf("loadModel = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

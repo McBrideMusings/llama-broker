@@ -75,9 +75,11 @@ func (s *Server) startIdleLoad() {
 	}
 }
 
-// loadModel sends a GET / for modelID through the local router and reports
-// whether it was served, which loads the model if it was not running.
+// loadModel sends a GET / for modelID through the local router, which loads the
+// model if it was not running, and reports whether that worked. Any answer from
+// the upstream counts, since not every upstream has a page at /.
 func (s *Server) loadModel(ctx context.Context, modelID string) bool {
+	ctx, upstreamAnswered := swaputil.WithUpstreamMark(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
 	if err != nil {
 		return false
@@ -86,7 +88,7 @@ func (s *Server) loadModel(ctx context.Context, modelID string) bool {
 
 	dw := &discardResponseWriter{status: http.StatusOK}
 	s.local.ServeHTTP(dw, req)
-	if dw.status >= http.StatusBadRequest {
+	if dw.status >= http.StatusBadRequest && !upstreamAnswered() {
 		s.logs.ProxyLogs.Errorf("loading model %s: status %d", modelID, dw.status)
 		return false
 	}

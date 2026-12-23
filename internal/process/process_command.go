@@ -498,6 +498,8 @@ func (p *ProcessCommand) doStart(startCtx context.Context, healthCheckTimeout ti
 	}
 	reverseProxy.ErrorHandler = newProxyErrorHandler(p.id, p.proxyLogger)
 	reverseProxy.ModifyResponse = func(resp *http.Response) error {
+		swaputil.MarkUpstreamAnswered(resp.Request.Context())
+
 		// Upstreams such as llama-server set their own CORS headers, and
 		// ReverseProxy adds rather than replaces them, so both llama-swap's
 		// and the upstream's would be sent. Keep only ours; see issue #85.

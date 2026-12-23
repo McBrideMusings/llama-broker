@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/mostlygeek/llama-swap/internal/config"
@@ -493,6 +494,24 @@ func EscapedPathSuffix(escapedPath, decodedPrefix string) string {
 
 func SetContext(ctx context.Context, data ReqContextData) context.Context {
 	return context.WithValue(ctx, ReqContextKey, data)
+}
+
+type upstreamMarkKey struct{}
+
+// WithUpstreamMark returns a ctx that records whether the model's upstream
+// answered the request made with it, and a func that reads the record. It tells
+// an upstream's own error status apart from one llama-swap answered itself.
+func WithUpstreamMark(ctx context.Context) (context.Context, func() bool) {
+	answered := new(atomic.Bool)
+	return context.WithValue(ctx, upstreamMarkKey{}, answered), answered.Load
+}
+
+// MarkUpstreamAnswered records on a WithUpstreamMark ctx that the upstream
+// sent a response. It does nothing on any other ctx.
+func MarkUpstreamAnswered(ctx context.Context) {
+	if answered, ok := ctx.Value(upstreamMarkKey{}).(*atomic.Bool); ok {
+		answered.Store(true)
+	}
 }
 
 func ReadContext(ctx context.Context) (ReqContextData, bool) {

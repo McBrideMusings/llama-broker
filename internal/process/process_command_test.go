@@ -16,6 +16,7 @@ import (
 
 	"github.com/mostlygeek/llama-swap/internal/config"
 	"github.com/mostlygeek/llama-swap/internal/logmon"
+	"github.com/mostlygeek/llama-swap/internal/swaputil"
 )
 
 const (
@@ -873,5 +874,33 @@ func TestProcessCommand_ConcurrentRunStop(t *testing.T) {
 				p.Stop(testStopTimeout) //nolint: errcheck
 			}
 		}
+	}
+}
+
+func TestProcessCommand_MarksUpstreamAnswers(t *testing.T) {
+	skipIfNoSimpleResponder(t)
+
+	cmd, port := simpleResponderCmd(t, "-silent")
+	p := newProcessCommand(t, config.ModelConfig{
+		Cmd:                cmd,
+		Proxy:              fmt.Sprintf("http://127.0.0.1:%d", port),
+		CheckEndpoint:      "/health",
+		HealthCheckTimeout: 10,
+	})
+	get := func() (int, bool) {
+		ctx, answered := swaputil.WithUpstreamMark(context.Background())
+		rec := httptest.NewRecorder()
+		p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/no-such-page", nil).WithContext(ctx))
+		return rec.Code, answered()
+	}
+
+	if code, answered := get(); code != http.StatusServiceUnavailable || answered {
+		t.Fatalf("stopped process: status %d answered %v, want 503 false", code, answered)
+	}
+
+	runAsync(t, p)
+	t.Cleanup(func() { p.Stop(testStopTimeout) }) //nolint: errcheck
+	if code, answered := get(); code != http.StatusNotFound || !answered {
+		t.Fatalf("ready process: status %d answered %v, want 404 true", code, answered)
 	}
 }
