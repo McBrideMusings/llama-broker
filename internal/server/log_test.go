@@ -195,6 +195,8 @@ func TestServer_RequestLogMiddleware(t *testing.T) {
 // monitoring. It must be logged as 499 instead — but only when no response had
 // started.
 func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
+	// Statuses are matched after the closing quote of the request line, since a
+	// duration such as 25.499µs contains "499" too.
 	cases := []struct {
 		name    string
 		handler http.HandlerFunc
@@ -206,8 +208,8 @@ func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
 			// they return without touching the ResponseWriter.
 			name:    "no response written is logged as 499",
 			handler: func(w http.ResponseWriter, r *http.Request) {},
-			want:    "499 0",
-			notWant: "200 0",
+			want:    `" 499 0 "`,
+			notWant: `" 200 0 "`,
 		},
 		{
 			// A response already on the wire keeps the status the client
@@ -217,8 +219,8 @@ func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 				w.Write([]byte("partial"))
 			},
-			want:    "200 7",
-			notWant: "499",
+			want:    `" 200 7 "`,
+			notWant: `" 499 `,
 		},
 		{
 			// An implicit 200 from a bare Write counts as started too.
@@ -226,8 +228,8 @@ func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.Write([]byte("partial"))
 			},
-			want:    "200 7",
-			notWant: "499",
+			want:    `" 200 7 "`,
+			notWant: `" 499 `,
 		},
 	}
 
@@ -269,10 +271,10 @@ func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
 		CreateRequestLogMiddleware(proxylog)(handler).ServeHTTP(httptest.NewRecorder(), r)
 
 		line := string(proxylog.GetHistory())
-		if !strings.Contains(line, "200 0") {
+		if !strings.Contains(line, `" 200 0 "`) {
 			t.Errorf("log line %q should keep the flushed 200", line)
 		}
-		if strings.Contains(line, "499") {
+		if strings.Contains(line, `" 499 `) {
 			t.Errorf("log line %q must not report 499 after a flushed response", line)
 		}
 	})
@@ -298,7 +300,7 @@ func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("client received %d, want %d", rec.Code, http.StatusOK)
 		}
-		if line := string(proxylog.GetHistory()); !strings.Contains(line, "200 15") {
+		if line := string(proxylog.GetHistory()); !strings.Contains(line, `" 200 15 "`) {
 			t.Errorf("log line %q should report the 200 the client received", line)
 		}
 	})
@@ -311,7 +313,7 @@ func TestServer_RequestLogMiddleware_ClientClosed(t *testing.T) {
 
 		CreateRequestLogMiddleware(proxylog)(handler).ServeHTTP(httptest.NewRecorder(), r)
 
-		if line := string(proxylog.GetHistory()); !strings.Contains(line, "200 0") {
+		if line := string(proxylog.GetHistory()); !strings.Contains(line, `" 200 0 "`) {
 			t.Errorf("log line %q should report 200 for a connected client", line)
 		}
 	})
