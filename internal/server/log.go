@@ -146,6 +146,10 @@ func (sr *statusRecorder) WriteHeader(code int) {
 	if sr.wroteHeader {
 		return
 	}
+	if swaputil.IsInterimStatus(code) {
+		sr.ResponseWriter.WriteHeader(code)
+		return
+	}
 	sr.status = code
 	sr.wroteHeader = true
 	sr.ResponseWriter.WriteHeader(code)

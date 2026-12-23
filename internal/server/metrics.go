@@ -657,6 +657,10 @@ func (w *responseBodyCopier) WriteHeader(statusCode int) {
 	if w.wroteHeader {
 		return
 	}
+	if swaputil.IsInterimStatus(statusCode) {
+		w.ResponseWriter.WriteHeader(statusCode)
+		return
+	}
 	w.wroteHeader = true
 	w.status = statusCode
 	w.ResponseWriter.WriteHeader(statusCode)

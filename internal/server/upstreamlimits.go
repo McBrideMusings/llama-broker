@@ -76,6 +76,10 @@ func (w *upstreamTimeoutWriter) WriteHeader(code int) {
 	if w.wroteHeader {
 		return
 	}
+	if swaputil.IsInterimStatus(code) {
+		w.ResponseWriter.WriteHeader(code)
+		return
+	}
 	w.wroteHeader = true
 	if (code == http.StatusBadGateway || code == http.StatusInternalServerError) && errors.Is(w.r.Context().Err(), context.DeadlineExceeded) {
 		code = http.StatusGatewayTimeout

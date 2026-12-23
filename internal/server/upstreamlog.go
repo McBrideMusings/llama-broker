@@ -528,6 +528,10 @@ func (w *upstreamLogWriter) WriteHeader(code int) {
 	if w.wroteHeader {
 		return
 	}
+	if swaputil.IsInterimStatus(code) {
+		w.ResponseWriter.WriteHeader(code)
+		return
+	}
 	w.wroteHeader = true
 	w.status = code
 	w.ResponseWriter.WriteHeader(code)

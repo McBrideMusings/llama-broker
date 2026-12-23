@@ -1,6 +1,10 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/mostlygeek/llama-swap/internal/swaputil"
+)
 
 // statusRecorder records whether the response has started, so proxy error
 // handling does not write a second status line.
@@ -11,7 +15,7 @@ type statusRecorder struct {
 
 // WriteHeader Records that the response has started, then forwards the status code.
 func (r *statusRecorder) WriteHeader(code int) {
-	r.wrote = true
+	r.wrote = r.wrote || !swaputil.IsInterimStatus(code)
 	r.ResponseWriter.WriteHeader(code)
 }
 

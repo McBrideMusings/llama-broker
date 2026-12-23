@@ -330,6 +330,10 @@ func (w *inflightResponseWriter) WriteHeader(statusCode int) {
 	if w.wroteHeader {
 		return
 	}
+	if swaputil.IsInterimStatus(statusCode) {
+		w.ResponseWriter.WriteHeader(statusCode)
+		return
+	}
 	w.wroteHeader = true
 	w.tracker.SetResponseHeaders(w.id, w.Header())
 	w.ResponseWriter.WriteHeader(statusCode)

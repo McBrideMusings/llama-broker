@@ -87,6 +87,14 @@ func ShouldIgnoreWebsocket(r *http.Request, cfg config.Config) bool {
 // so it only ever appears in the access log and the activity store.
 const StatusClientClosedRequest = 499
 
+// IsInterimStatus reports whether code is an interim response, such as "100
+// Continue", that a reverse proxy forwards ahead of the final one. A response
+// writer passes it on without counting the response as started. 101 is final: it
+// hands the connection over.
+func IsInterimStatus(code int) bool {
+	return code >= 100 && code < 200 && code != http.StatusSwitchingProtocols
+}
+
 // StatusMarker is implemented by the response recorders in the middleware
 // chain. It lets a status be recorded for logging and metrics without writing
 // anything to the client.
