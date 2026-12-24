@@ -17,7 +17,7 @@ is ready. Avoid using many simultaneous client retries as a capacity control:
 they create more queued work. Choose a routing policy that fits the models that
 may coexist, then set client timeouts high enough for the queue and load time.
 
-Inspect the Activity view and logs when latency grows. A queue that never drains
+Inspect the GPU page and logs when latency grows. A queue that never drains
 usually means the command, proxy, or health check is wrong; see
 `guides/model-runtime/troubleshooting-model-wont-load`.
 

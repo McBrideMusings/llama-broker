@@ -39,6 +39,13 @@ func withIdleLoad(ctx context.Context) (context.Context, *idleMark) {
 	return context.WithValue(ctx, idleLoadKey{}, m), m
 }
 
+// IsIdleLoad reports whether ctx is the broker's own idle load rather than a
+// caller's request.
+func IsIdleLoad(ctx context.Context) bool {
+	_, ok := ctx.Value(idleLoadKey{}).(*idleMark)
+	return ok
+}
+
 // refuseIdleLoad reports whether ctx is an idle load the gate blocks. An idle
 // load is never held, whatever its tenant's onBlocked says: it has no client
 // waiting, and holding it would load the model later without checking that

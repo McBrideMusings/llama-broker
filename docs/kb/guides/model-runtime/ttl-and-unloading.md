@@ -4,7 +4,7 @@ summary: How ttl, globalTTL, unloadTimeout and Docker cmdStop interact, plus how
 category: guides
 tags: [ttl, unload, vram, memory, idle, docker, container, cmd-stop]
 config_keys: [globalTTL, unloadTimeout, models.*.ttl, models.*.unloadTimeout, models.*.cmdStop]
-updated: 2026-08-25
+updated: 2026-12-23
 ---
 
 # Automatic model unloading with ttl
@@ -80,8 +80,8 @@ $ curl -X POST http://localhost:8080/api/models/unload      # everything
 $ curl -X POST http://localhost:8080/api/models/unload/qwen-coder
 ```
 
-The web UI's model list has an unload button per model that hits the same
-endpoint.
+The web UI's GPU page has an unload button on each loaded model that hits the
+same per-model endpoint.
 
 ## Picking a value
 

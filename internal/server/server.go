@@ -44,8 +44,8 @@ type Server struct {
 	build       BuildInfo
 	hardware    *hw.HardwareSnapshot
 
-	// reference is llama-swap's own embedded documentation, served to the
-	// Playground's agentic chat and to external MCP clients through /api/mcp.
+	// reference is llama-swap's own embedded documentation, served to
+	// external MCP clients through /api/mcp.
 	// It is immutable and independent of cfg, so the same library is shared
 	// across the Server instances a hot config reload creates. A nil value
 	// disables the endpoint; Docs methods are nil-receiver safe.
@@ -275,6 +275,7 @@ func New(cfg config.Config, logs *logmon.Group, perfMon *perf.Monitor, st store.
 	s.tools = tools
 
 	s.routes()
+	s.startHistory()
 	s.startPreload()
 	s.startIdleLoad()
 	return s, nil
@@ -429,6 +430,10 @@ func (s *Server) routes() {
 	mux.Handle("POST /api/inflight/{id}/cancel", apiChain.ThenFunc(s.handleAPICancelInflight))
 	mux.Handle("GET /api/events", apiChain.ThenFunc(s.handleAPIEvents))
 	mux.Handle("GET /api/tenants", apiChain.ThenFunc(s.handleAPITenants))
+	mux.Handle("GET /api/history/events", apiChain.ThenFunc(s.handleAPIEventHistory))
+	mux.Handle("GET /api/history/daily", apiChain.ThenFunc(s.handleAPIDailyHistory))
+	mux.Handle("GET /api/comfyui/queue", apiChain.ThenFunc(s.handleAPIComfyQueue))
+	mux.Handle("POST /api/comfyui/queue/{id}/cancel", apiChain.ThenFunc(s.handleAPIComfyCancel))
 	mux.Handle("GET /api/events/logs", apiChain.ThenFunc(s.handleAPILogEvents))
 	mux.Handle("GET /api/metrics/activity", apiChain.ThenFunc(s.handleAPIActivity))
 	mux.Handle("GET /api/metrics/stats", apiChain.ThenFunc(s.handleAPIActivityStats))
@@ -440,7 +445,7 @@ func (s *Server) routes() {
 	mux.Handle("GET /api/captures/{id}", apiChain.ThenFunc(s.handleAPICapture))
 
 	// Stateless MCP server exposing llama-swap's own documentation as tools,
-	// consumed by the Playground's agentic chat and by any external MCP client.
+	// consumed by any external MCP client.
 	// Registered without a method so non-POST reaches the handler and gets a
 	// 405 with Allow, rather than the mux's bare 404.
 	mux.Handle("/api/mcp", apiChain.ThenFunc(s.handleAPIMCP))

@@ -4,7 +4,7 @@ summary: Privately expose inference over Tailcat and route peers through Tailcat
 category: guides
 tags: [tailcat, peers, remote, networking, security]
 config_keys: [tailcat, tailcat.allow, tailcat.models, tailcat.admin, tailcat.debug, peers, peers.*.proxy, peers.*.tailcatKey, peers.*.timeouts]
-updated: 2026-09-26
+updated: 2026-12-23
 ---
 
 # Connect llama-swap with Tailcat
@@ -111,17 +111,13 @@ log. Copy the value after the colon; it is case-sensitive:
 [INFO] Tailcat listening on virtual TCP port 80: tcREPLACE_WITH_CONNECTION_TOKEN
 ```
 
-You can also open the **Tailcat** page in the llama-swap UI and copy the token
-shown under **Tailcat connection token**. The page is available only while the
-listener is running.
-
 If llama-swap configures `apiKeys`, Tailcat callers must also send the normal
 header, for example `Authorization: Bearer <key>` or `x-api-key: <key>`.
 Tailcat node authorization and HTTP API-key authentication are independent.
 
 ## Connect a client
 
-Use the token from the console log or Tailcat page. An ephemeral client works
+Use the token from the console log. An ephemeral client works
 only when the server's `allow` is `"*"`:
 
 ```bash
@@ -164,7 +160,7 @@ peers:
 
 To list the models exposed by a llama-swap server's Tailcat listener, run curl
 through Tailcat's SOCKS wrapper. Replace the token with the exact value shown
-on the Tailcat page; it is case-sensitive. This ephemeral example only works
+in the console log; it is case-sensitive. This ephemeral example only works
 when the server's `allow` is `"*"`.
 
 ```bash

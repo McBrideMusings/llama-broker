@@ -1,10 +1,10 @@
 ---
 title: Configuration overview
-summary: Start with one small config.yaml, get the Docs agent running, then grow into config.example.yaml as you need more.
+summary: Start with one small config.yaml, get one model running, then grow into config.example.yaml as you need more.
 category: guides
-tags: [getting-started, configuration, minimal, docs-agent, cmd]
+tags: [getting-started, configuration, minimal, mcp, cmd]
 config_keys: [models.*.cmd, models.*.capabilities]
-updated: 2026-09-05
+updated: 2026-12-23
 ---
 
 # Configuration overview
@@ -18,12 +18,12 @@ don't need that yet.)
 ## Start smaller than you think
 
 Nothing requires a full configuration before llama-swap will run. The most
-useful first step is getting one model running well enough to ask the Help
-page's Docs agent about everything else, instead of reading it all here.
+useful first step is getting one model running, then adding settings as you
+need them, instead of reading it all here.
 
 `cmd` is the only required setting on a model — see
 `guides/model-runtime/writing-cmd` for the full picture. Here's a minimal
-config for gemma-4-12B, the model the Docs agent is evaluated against, in
+config for gemma-4-12B in
 [Q4_K_M](https://huggingface.co/unsloth/gemma-4-12b-it-GGUF). If you have a
 smaller GPU or none at all, use the lighter
 [gemma-4-E4B](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF) instead —
@@ -62,11 +62,11 @@ llama-swap -config config.yaml -validate
 
 ## Ask, don't grep
 
-Once a model is running, open **Help** in the sidebar, pick a tool-capable
-model, and ask it directly — how do I add a second model, what does `ttl`
-do, why won't my model load. It reads the same knowledge base and
-`config.example.yaml` that back these articles, so its answers point at the
-same real settings instead of guessing.
+Point an MCP client at `http://localhost:8080/api/mcp` and ask it directly —
+how do I add a second model, what does `ttl` do, why won't my model load. It
+reads the same knowledge base and `config.example.yaml` that back these
+articles, so its answers point at the same real settings instead of guessing.
+See `guides/api-integration/mcp-endpoint`.
 
 ## When you need everything
 

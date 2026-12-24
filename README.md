@@ -72,25 +72,12 @@ Built in Go for performance and simplicity, llama-swap has zero dependencies and
 
 ### Web UI
 
-llama-swap includes a real time web interface with a playground for testing out all sorts of local models:
+A web page at `/ui/` shows what the GPU is doing:
 
-<img width="1094" height="667" alt="image" src="https://github.com/user-attachments/assets/a79b3cea-5ee1-45f1-8db9-5f5331690e64" />
-
-View detailed token metrics:
-
-<img width="1090" height="672" alt="image" src="https://github.com/user-attachments/assets/145f4ece-af2f-4a45-a3c1-45ae5d3c7e7f" />
-
-Inspect request and responses:
-
-<img width="1078" height="668" alt="image" src="https://github.com/user-attachments/assets/947cda4f-9aa1-4fa5-a550-5c469968c1d9" />
-
-Manually load and unload models:
-
-<img width="1088" height="659" alt="image" src="https://github.com/user-attachments/assets/b6b850f3-c5b0-4c14-ba90-be2de25b51c7" />
-
-Real time log streaming:
-
-<img width="1087" height="668" alt="image" src="https://github.com/user-attachments/assets/9bb0c362-862c-4e68-820c-4c977fc9de4e" />
+- **GPU**: who has it, what is running, loading and queued (ComfyUI jobs
+  included), each model and its memory, and requests that were turned away.
+- **Requests**: request history by day, with each request's caller and result.
+- **Logs**: what happened to the GPU, the broker log and model output.
 
 ## Installation
 
@@ -328,16 +315,9 @@ See the [configuration overview](docs/kb/guides/configuration/configuration-over
 to get started, and the [knowledge base](docs/kb/) for focused guides on the features
 people ask about most.
 
-You can also just ask. The **Help** page (in the sidebar) is an agent that calls
-llama-swap's own documentation tools and answers questions about your
-configuration using the real text of `config.example.yaml` and the knowledge
-base, running entirely on a local model. Pick a tool-capable model on the
-**Help** page and ask away — see
-[Writing the cmd for a model](docs/kb/guides/model-runtime/writing-cmd.md) if the model
-answers without calling anything (older llama-server builds need `--jinja` added explicitly).
-
-Those same tools are served as an MCP endpoint at `/api/mcp`, so any MCP client
-can ask about your configuration too. See
+You can also just ask. llama-swap serves its own documentation, including
+`config.example.yaml` and the knowledge base, as an MCP endpoint at `/api/mcp`,
+so any MCP client can answer questions about your configuration. See
 [Connecting an MCP client](docs/kb/guides/api-integration/mcp-endpoint.md).
 
 ## How does llama-swap work?

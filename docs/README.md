@@ -43,8 +43,7 @@ If you have a smaller GPU or none at all, use the lighter
 
 ## config.yaml
 
-Use this minimal configuration to get gemma-4-12B running to
-power the Docs agent.
+Use this minimal configuration to get gemma-4-12B running.
 
 ```yaml
 models:

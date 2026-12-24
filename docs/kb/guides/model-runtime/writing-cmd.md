@@ -4,7 +4,7 @@ summary: Minimal model config using cmd and ${PORT}, plus proxy, checkEndpoint l
 category: guides
 tags: [cmd, port, proxy, model-id, check-endpoint, health-check, loading-progress, tools, tool-calling, jinja, llama-server, minimal, configuration, getting-started, docker, container]
 config_keys: [models.*.cmd, models.*.proxy, models.*.checkEndpoint, models.*.env, startPort, healthCheckTimeout]
-updated: 2026-10-07
+updated: 2026-12-23
 ---
 
 # Writing the `cmd` for a model
@@ -108,8 +108,8 @@ the health check with a non-200 status and a JSON body like this:
   is treated as a plain "not ready yet". llama-server's own loading response
   falls in this group.
 
-The Models page and the model's detail page show the percentage, a progress
-bar and the message while the model starts.
+`GET /running` and the `modelStatus` event report the progress and message
+while the model starts.
 
 Each time the reported `progress` value changes, llama-swap restarts the
 `healthCheckTimeout` countdown. The timeout then limits how long a load may go
@@ -119,8 +119,8 @@ changing fails with `health check timed out after ... without loading
 progress`, even if its `message` keeps changing (an ETA countdown, say).
 
 Without `progress`, the timeout works as usual: the server must return 200
-within `healthCheckTimeout`. A `message` on its own is shown in the UI but
-does not extend the timeout. Set `healthCheckTimeout` longer than any loading
+within `healthCheckTimeout`. A `message` on its own is reported but does
+not extend the timeout. Set `healthCheckTimeout` longer than any loading
 step during which `progress` does not move.
 
 ## Environment variables

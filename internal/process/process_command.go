@@ -187,6 +187,8 @@ func (p *ProcessCommand) run() {
 	// p.status mirrors `state` so State() can observe transitions; setState
 	// writes both.
 	state := StateStopped
+	// aborted marks the next transition as a stop of a start in progress.
+	aborted := false
 	setState := func(s ProcessState) {
 		old := state
 		state = s
@@ -204,6 +206,7 @@ func (p *ProcessCommand) run() {
 				ProcessName: p.id,
 				OldState:    string(old),
 				NewState:    string(s),
+				Aborted:     aborted,
 			})
 		}
 	}
@@ -405,7 +408,9 @@ func (p *ProcessCommand) run() {
 				if res.cmd != nil {
 					p.killProcess(res.cmd, res.cancel, res.cmdDone, stop.timeout)
 				}
+				aborted = true
 				setState(StateStopped)
+				aborted = false
 				notifyWaiters(ErrStartAborted)
 				req.respond <- ErrStartAborted
 				pendingStop = &stop

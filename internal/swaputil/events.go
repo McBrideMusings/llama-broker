@@ -15,6 +15,8 @@ const ProcessLoadingEventID = 0x0A
 // lifecycle states. States are carried as strings so this package stays a leaf
 // (no import of internal/process).
 type ProcessStateChangeEvent struct {
+	// Aborted is set when a stop ended a start that had not failed.
+	Aborted     bool
 	ProcessName string
 	OldState    string
 	NewState    string
@@ -83,6 +85,8 @@ type InflightRequestEntry struct {
 	RespHeaders map[string]string `json:"resp_headers"`
 	RespBytes   int64             `json:"resp_bytes"`
 	ElapsedMs   int64             `json:"elapsed_ms"`
+	Phase       string            `json:"phase"`
+	WaitingFor  string            `json:"waiting_for,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
 }
 

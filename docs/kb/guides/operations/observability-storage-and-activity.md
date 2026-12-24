@@ -1,16 +1,16 @@
 ---
-title: Observability, storage and Activity
-summary: Use logs, metrics, captures and the Activity view to diagnose requests and retain useful history.
+title: Observability, storage and history
+summary: Use logs, metrics, captures and the Requests page to diagnose requests and retain useful history.
 category: guides
 tags: [operations, logs, metrics, activity, captures, stdout, http]
-config_keys: [logLevel, logToStdout, metricsMaxInMemory, captureBuffer]
+config_keys: [logLevel, logToStdout, metricsMaxInMemory, captureBuffer, store.path, store.keepDays, ui.callers]
 updated: 2026-12-23
 ---
 
-# Observability, storage and Activity
+# Observability, storage and history
 
-Use the Activity view for recent request timing and model events, logs for
-process and proxy failures, and metrics for trends. `metricsMaxInMemory` and
+Use the web UI's Requests page for request timing, its Logs page for GPU events
+and for process and proxy failures, and metrics for trends. `metricsMaxInMemory` and
 `captureBuffer` bound retained in-memory data; increase them only when the
 memory cost is acceptable.
 
@@ -25,10 +25,33 @@ metricsMaxInMemory: 1000
 captureBuffer: 100
 ```
 
+## Saved history
+
+Without `store.path`, requests and GPU events are lost on restart. With it they
+stay until they are `store.keepDays` days old (30 by default). `ui.callers`
+names the addresses requests come from.
+
+```yaml
+store:
+  path: /data/history.sqlite
+  keepDays: 30
+ui:
+  callers:
+    "192.0.2.10": "build server"
+```
+
+- `GET /api/history/events` lists GPU events: requests refused or held, models
+  loaded and stopped, and problems. Repeats within 5 minutes are one line with
+  a count. It returns the newest 500; `limit`, `search`, `days` and `kind`
+  change that.
+- `GET /api/history/daily?days=7&tz=America/New_York` counts requests per day.
+
+What goes wrong: history that disappears after a restart means `store.path` is
+unset, or points inside a container without a volume.
+
 ## Log streams
 
-llama-swap keeps three log streams. Each has its own tab on the UI's Logs page
-and its own endpoint, `GET /logs/stream/<stream>`:
+llama-swap keeps three log streams, each with its own endpoint, `GET /logs/stream/<stream>`:
 
 - `proxy`: llama-swap's own messages, such as model swaps, loading and errors.
 - `upstream`: a copy of the upstream processes' stdout and stderr.

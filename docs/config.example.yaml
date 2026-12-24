@@ -55,8 +55,11 @@ logToStdout: "proxy"
 # - optional, default: in-memory sqlite database capped by metricsMaxInMemory
 # - path is a sqlite database file path
 # - file-backed sqlite keeps activity logs across restarts
+# - keepDays: requests and GPU events older than this many days are deleted,
+#   optional, default: 30
 # store:
 #   path: /path/to/file.sqlite
+#   keepDays: 30
 
 # metricsMaxInMemory: maximum number of metrics to keep in memory
 # - requests a tenant rule refuses are not counted: the newest 100 of them are
@@ -73,13 +76,17 @@ metricsMaxInMemory: 1000
 captureBuffer: 15
 
 # ui.activity.session_id: ordered request headers used to identify sessions in
-# the Activity page's in-flight request table.
+# the request activity log.
 # - optional, default: ["X-Session-ID", "X-Litellm-Session-Id"]
 # - matching is case-insensitive; the first non-empty matching header is shown
 # - set to [] to disable session ID lookup
 ui:
   activity:
     session_id: ["X-Session-ID", "X-Litellm-Session-Id"]
+  # ui.callers: names for the addresses requests come from, by IP
+  # - optional, default: none; an unnamed caller is shown by its address
+  callers:
+    "192.0.2.10": "build server"
 
 # performance: configuration for system monitoring statistics
 # - timing values are duration strings like 1s, 1h30m, 90m, 2h10s, etc.
@@ -452,7 +459,7 @@ models:
     # - all requests wait until the endpoint is ready or fails
     # - while loading, a non-200 response with a JSON body like
     #   {"progress": 0.42, "message": "loading tensors"} reports loading progress
-    #   (progress is 0 to 1) that is shown in the UI
+    #   (progress is 0 to 1) that GET /running reports
     # - use "none" to skip endpoint health checking
     checkEndpoint: /custom-endpoint
 

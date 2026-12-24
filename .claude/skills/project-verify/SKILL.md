@@ -61,7 +61,7 @@ Open the file for what the change touches, and drive each one it reaches:
 - request routing, streaming, filters, errors, captures: `features/proxy.md`
 - tenants, priority, GPU hold and refuse: `features/tenants.md`
 - loading, swapping, unloading, ttl, model state: `features/models.md`
-- anything under `ui/`: `features/playground.md`
+- anything under `ui/`: `features/web.md`
 
 A change none of them covers: drive the route it changes (the route list is in
 `internal/server/server.go`) and add the steps to the matching file.

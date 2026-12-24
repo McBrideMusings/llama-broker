@@ -201,6 +201,7 @@ func (s *Server) handleAPIActivity(w http.ResponseWriter, r *http.Request) {
 		swaputil.SendResponse(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
+	query.Search, query.SearchAddresses = s.searchTerms(r.URL.Query().Get("search"))
 	page, err := s.store.Activity().List(r.Context(), query)
 	if err != nil {
 		swaputil.SendResponse(w, r, http.StatusInternalServerError, "failed to get activity")
@@ -272,6 +273,7 @@ func parseActivityQuery(r *http.Request) (store.ActivityQuery, error) {
 		Page:  1,
 	}
 	query.SrcPrefix = r.URL.Query().Get("src_prefix")
+	query.ErrorsOnly = r.URL.Query().Get("errors") == "1"
 
 	// model repeats to filter on several models at once (?model=a&model=b).
 	// A single ?model=x stays a plain exact match.

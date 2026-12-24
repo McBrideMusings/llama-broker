@@ -11,7 +11,7 @@ can be unloaded by hand.
 
 ## How to get to it (user POV)
 
-A request for the model, the Models page in the UI, or the unload routes.
+A request for the model, the GPU page in the UI, or the unload routes.
 
 ## Driving it with curl
 

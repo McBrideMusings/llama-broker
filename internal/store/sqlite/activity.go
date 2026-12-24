@@ -281,6 +281,22 @@ func activityWhere(filter store.ActivityFilter) (string, []any) {
 		args = append(args, filter.SrcPrefix, filter.SrcPrefix+"\U0010FFFF")
 	}
 
+	if filter.ErrorsOnly {
+		conditions = append(conditions, "resp_status_code >= 400")
+	}
+	if len(filter.Search) > 0 || len(filter.SearchAddresses) > 0 {
+		var terms []string
+		for _, term := range filter.Search {
+			terms = append(terms, "instr(lower(model_id || ' ' || src || ' ' || req_path), lower(?)) > 0")
+			args = append(args, term)
+		}
+		for _, address := range filter.SearchAddresses {
+			terms = append(terms, "src IN ('ip:' || ?, 'xff:' || ?)")
+			args = append(args, address, address)
+		}
+		conditions = append(conditions, "("+strings.Join(terms, " OR ")+")")
+	}
+
 	if len(conditions) == 0 {
 		return "", nil
 	}

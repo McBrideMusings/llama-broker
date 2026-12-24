@@ -3,6 +3,8 @@ package tenants
 import (
 	"fmt"
 	"time"
+
+	"github.com/mostlygeek/llama-swap/internal/event"
 )
 
 // conditionRead stores a condition reading that did not error, and logs a
@@ -45,6 +47,7 @@ func (m *Manager) conditionFailed(t *tenant, res probeResult) {
 	logf := m.log.Debugf
 	if n == 1 {
 		logf = m.log.Warnf
+		event.Emit(TenantDecisionEvent{Decision{Time: at, Tenant: t.name, Action: ActionProblem, Reason: res.failure()}})
 	}
 	logf("tenants: %s (priority %d) condition probe failed (%d in a row): %s; %s time=%s",
 		t.name, t.cfg.Priority, n, res.failure(), keeping, at.Format(time.RFC3339Nano))

@@ -13,7 +13,7 @@ starts it if needed, forwards the request and streams the answer back.
 
 ## How to get to it (user POV)
 
-Any OpenAI client pointed at `$B/v1`, or the Playground.
+Any OpenAI client pointed at `$B/v1`, or `curl`.
 
 ## Driving it with curl
 

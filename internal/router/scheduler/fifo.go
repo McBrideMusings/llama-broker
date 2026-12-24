@@ -11,6 +11,7 @@ import (
 	"github.com/mostlygeek/llama-swap/internal/logmon"
 	"github.com/mostlygeek/llama-swap/internal/process"
 	"github.com/mostlygeek/llama-swap/internal/swaputil"
+	"github.com/mostlygeek/llama-swap/internal/tenants"
 )
 
 // defaultConcurrencyLimit caps simultaneous in-flight requests per model when
@@ -108,7 +109,7 @@ func (s *FIFO) OnRequest(req HandlerReq) {
 	// here or held in the queue below until OnTenantsChanged.
 	blocked, refuse := s.tenantBlock(req)
 	if blocked != nil && refuse {
-		s.tenantRecord(req.Model, blocked, true)
+		s.recordRefusal(req, blocked)
 		s.rejectAdmission(req, blocked)
 		return
 	}
@@ -120,6 +121,7 @@ func (s *FIFO) OnRequest(req HandlerReq) {
 	if blocked != nil {
 		s.tenantRecord(req.Model, blocked, false)
 		s.enqueue(req)
+		swaputil.ReportPhase(req.Ctx, swaputil.PhaseQueued, blocked.Error())
 		return
 	}
 
@@ -127,6 +129,7 @@ func (s *FIFO) OnRequest(req HandlerReq) {
 	if sw, ok := s.active[req.Model]; ok {
 		s.logger.Debugf("%s: joining in-flight swap for model %s (%d waiters)", s.name, req.Model, len(sw.waiters)+1)
 		sw.waiters = append(sw.waiters, req)
+		swaputil.ReportPhase(req.Ctx, swaputil.PhaseLoading, "")
 		return
 	}
 
@@ -309,6 +312,7 @@ func (s *FIFO) grantHandler(req HandlerReq, modelID string) {
 		s.logger.Debugf("failed to set fifo_priority metadata: %v", err)
 	}
 
+	swaputil.ReportPhase(req.Ctx, swaputil.PhaseRunning, "")
 	if s.effects.GrantServe(req, modelID) {
 		s.inFlight[modelID]++
 	} else {
@@ -395,6 +399,7 @@ func (s *FIFO) startSwap(initial HandlerReq, evict, running []string) {
 		evict:   evict,
 		waiters: []HandlerReq{initial},
 	}
+	swaputil.ReportPhase(initial.Ctx, swaputil.PhaseLoading, "")
 	s.planner.OnSwapStart(initial.Model, running)
 	s.effects.StartSwap(initial.Model, evict)
 }
@@ -404,6 +409,7 @@ func (s *FIFO) startSwap(initial HandlerReq, evict, running []string) {
 // are serviced first while equal-priority requests keep their arrival (FIFO)
 // order. Priorities come from the FifoConfig; unlisted models default to 0.
 func (s *FIFO) enqueue(req HandlerReq) {
+	swaputil.ReportPhase(req.Ctx, swaputil.PhaseQueued, "")
 	p := s.cfg.Priority[req.Model]
 	i := len(s.queued)
 	for j, q := range s.queued {
@@ -439,9 +445,10 @@ func (s *FIFO) drainQueue() {
 		}
 		if blocked, refuse := s.tenantBlock(req); blocked != nil {
 			if refuse {
-				s.tenantRecord(req.Model, blocked, true)
+				s.recordRefusal(req, blocked)
 				s.grantError(req, blocked)
 			} else {
+				swaputil.ReportPhase(req.Ctx, swaputil.PhaseQueued, blocked.Error())
 				remaining = append(remaining, req)
 			}
 			continue
@@ -449,6 +456,7 @@ func (s *FIFO) drainQueue() {
 		if sw, ok := s.active[req.Model]; ok {
 			s.logger.Debugf("%s: queued request for model %s now joining in-flight swap", s.name, req.Model)
 			sw.waiters = append(sw.waiters, req)
+			swaputil.ReportPhase(req.Ctx, swaputil.PhaseLoading, "")
 			continue
 		}
 		running := s.runningSet(req.Model)
@@ -458,11 +466,8 @@ func (s *FIFO) drainQueue() {
 			s.grantHandler(req, req.Model)
 			continue
 		}
-		if collidesWith(req.Model, evict, s.active) {
-			remaining = append(remaining, req)
-			continue
-		}
-		if conflictsWithInFlight(evict, s.inFlight) {
+		if collidesWith(req.Model, evict, s.active) || conflictsWithInFlight(evict, s.inFlight) {
+			swaputil.ReportPhase(req.Ctx, swaputil.PhaseQueued, "")
 			remaining = append(remaining, req)
 			continue
 		}
@@ -471,6 +476,13 @@ func (s *FIFO) drainQueue() {
 	}
 	s.queued = remaining
 	broadcastQueuePositions(s.queued)
+}
+
+// recordRefusal records a caller turned away. The idle loop reports its own.
+func (s *FIFO) recordRefusal(req HandlerReq, reason error) {
+	if !tenants.IsIdleLoad(req.Ctx) {
+		s.tenantRecord(req.Model, reason, true)
+	}
 }
 
 // runningSet is the live model set handed to the Swapper: every process the

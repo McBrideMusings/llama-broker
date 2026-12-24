@@ -411,7 +411,7 @@
         </details>
       </div>
 
-      <Dialog.Footer class="border-t border-border px-4 py-3 sm:justify-end">
+      <Dialog.Footer class="m-0 border-t border-border px-4 py-3 sm:justify-end">
         <Button variant="outline" onclick={onclose}>Close</Button>
       </Dialog.Footer>
     {:else}

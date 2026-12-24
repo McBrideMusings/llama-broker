@@ -375,6 +375,8 @@ type VRAMStatus struct {
 	ExternalMiB int64        `json:"externalMiB"` // sum of vramExternal
 	MeasuredMiB *int64       `json:"measuredMiB"` // GPU memory in use now
 	UnknownMiB  *int64       `json:"unknownMiB"`  // measured less declared less external
+	// ModelsMiB is the declared need of each model that declares one.
+	ModelsMiB map[string]int `json:"modelsMiB"`
 }
 
 // vramStatusLocked reports the total, the reserve, the external users and the
@@ -383,7 +385,7 @@ type VRAMStatus struct {
 func (m *Manager) vramStatusLocked(running []string, meas reading) VRAMStatus {
 	needs, used := m.declaredLocked(running)
 	vs := VRAMStatus{ReserveMiB: m.vram.reserveMiB, Enforced: m.vram.enforced(), Running: needs,
-		UsedMiB: used, ExternalMiB: m.vram.externalMiB()}
+		UsedMiB: used, ExternalMiB: m.vram.externalMiB(), ModelsMiB: m.vram.models}
 	if m.vram.totalMiB > 0 {
 		total := m.vram.totalMiB
 		vs.TotalMiB = &total

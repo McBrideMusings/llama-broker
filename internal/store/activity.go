@@ -42,6 +42,13 @@ type ActivityFilter struct {
 	MinID     int       // inclusive lower bound on ID; 0 is unbounded
 	MaxID     int       // inclusive upper bound on ID; 0 is unbounded
 	SrcPrefix string    // literal source prefix; empty matches every source
+	// ErrorsOnly keeps rows with a response status of 400 or more.
+	ErrorsOnly bool
+	// Search keeps rows whose model, source or path contains any of the terms,
+	// ignoring case; empty matches every row.
+	Search []string
+	// SearchAddresses widens Search to rows from exactly these addresses.
+	SearchAddresses []string
 }
 
 // ActivityQuery selects one page of activity rows.

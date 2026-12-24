@@ -26,6 +26,7 @@ type Store struct {
 	inMemory bool
 	activity *activityRepository
 	cache    *cacheRepository
+	events   *eventRepository
 }
 
 var _ store.Store = (*Store)(nil)
@@ -73,6 +74,7 @@ func New(path string) (*Store, error) {
 		inMemory: !diskFile,
 		activity: &activityRepository{db: db},
 		cache:    &cacheRepository{db: db},
+		events:   &eventRepository{db: db},
 	}
 	// Drop cache rows that expired while the process was not running, so a
 	// long-lived database does not accumulate them.
@@ -106,6 +108,11 @@ func (s *Store) Activity() store.ActivityRepository {
 // Cache implements store.Store.
 func (s *Store) Cache() store.CacheRepository {
 	return s.cache
+}
+
+// Events implements store.Store.
+func (s *Store) Events() store.EventRepository {
+	return s.events
 }
 
 // IsInMemory implements store.Store.

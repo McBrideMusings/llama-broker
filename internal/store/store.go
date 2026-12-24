@@ -4,7 +4,10 @@
 // interfaces here so a backend can be swapped or faked without touching them.
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Store is the root of data access. It groups one repository per kind of
 // persisted data, all backed by the same underlying database, and owns that
@@ -15,6 +18,9 @@ type Store interface {
 
 	// Cache returns the repository for cached key/blob records.
 	Cache() CacheRepository
+
+	// Events returns the repository for GPU events.
+	Events() EventRepository
 
 	// IsInMemory reports whether the backing database is not persisted to
 	// disk. In-memory stores are bounded by pruning rather than by disk.
@@ -45,4 +51,12 @@ type ActivityRepository interface {
 	// is zero or less) and, counted separately, the newest RefusedHistoryLimit
 	// refused ones, so refusals never push served requests out.
 	Prune(ctx context.Context, maxRows int) error
+
+	// PruneBefore deletes entries older than t.
+	PruneBefore(ctx context.Context, t time.Time) error
+
+	// Counts returns served requests from start on, grouped into CountBucket
+	// wide spans, oldest first. Refused requests are left out: their rows are
+	// capped, so they are counted from events.
+	Counts(ctx context.Context, start time.Time) ([]ActivityCount, error)
 }

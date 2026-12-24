@@ -1,4 +1,4 @@
-// Package docs embeds the documentation served by the Docs Agent.
+// Package docs embeds the documentation served over MCP.
 package docs
 
 import "embed"

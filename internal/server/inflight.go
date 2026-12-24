@@ -92,6 +92,8 @@ func (t *inflightTracker) Add(r *http.Request, cancel context.CancelFunc) string
 		ReqHeaders:  headerMap(r.Header),
 		RemoteIP:    clientIP(r),
 		RespHeaders: map[string]string{},
+		// Only the scheduler queues; a request it never sees is running.
+		Phase: swaputil.PhaseRunning,
 	}
 	redactHeaders(entry.ReqHeaders)
 	if data, ok := swaputil.ReadContext(r.Context()); ok {
@@ -118,6 +120,28 @@ func (t *inflightTracker) Remove(id string) {
 		t.enqueueLocked(swaputil.InFlightRequestsEvent{Operation: inflightOperationRemove, ID: id})
 	}
 	t.mu.Unlock()
+}
+
+// SetPhase records that request id is now queued, loading or running.
+func (t *inflightTracker) SetPhase(id, phase, waitingFor string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	req, ok := t.requests[id]
+	if !ok || (req.entry.Phase == phase && req.entry.WaitingFor == waitingFor) {
+		return
+	}
+	req.entry.Phase, req.entry.WaitingFor = phase, waitingFor
+	req.lastEmitted = time.Now()
+	t.enqueueLocked(upsertInflightEvent(req.entry))
+}
+
+// Track is Add for a request whose phase the scheduler reports: it returns the
+// ID and the request to pass on.
+func (t *inflightTracker) Track(r *http.Request, cancel context.CancelFunc) (string, *http.Request) {
+	id := t.Add(r, cancel)
+	return id, r.WithContext(swaputil.WithPhaseReporter(r.Context(), func(phase, waitingFor string) {
+		t.SetPhase(id, phase, waitingFor)
+	}))
 }
 
 func (t *inflightTracker) SetResponseHeaders(id string, headers http.Header) {
@@ -390,7 +414,7 @@ func CreateInflightMiddleware(t *inflightTracker, cfg config.Config) chain.Middl
 			defer cancel()
 
 			r = r.WithContext(ctx)
-			id := t.Add(r, cancel)
+			id, r := t.Track(r, cancel)
 			defer t.Remove(id)
 
 			next.ServeHTTP(&inflightResponseWriter{ResponseWriter: w, tracker: t, id: id}, r)
@@ -431,7 +455,8 @@ func CreateUpstreamInflightMiddleware(t *inflightTracker, cfg config.Config) cha
 			r = r.WithContext(ctx)
 			tracked := r.Clone(ctx)
 			tracked.URL.Path = remainingPath
-			id := t.Add(tracked, cancel)
+			id, tracked := t.Track(tracked, cancel)
+			r = r.WithContext(tracked.Context())
 			defer t.Remove(id)
 
 			next.ServeHTTP(&inflightResponseWriter{ResponseWriter: w, tracker: t, id: id}, r)

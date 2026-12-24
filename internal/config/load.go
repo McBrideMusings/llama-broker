@@ -97,6 +97,9 @@ func LoadConfigFromReader(r io.Reader) (Config, error) {
 		if err := validateStorePath(config.Store.Path); err != nil {
 			return Config{}, err
 		}
+		if config.Store.KeepDays < 0 {
+			return Config{}, fmt.Errorf("store.keepDays must be >= 0")
+		}
 	}
 
 	// Apply default for upstream.ignorePaths when not specified. The default

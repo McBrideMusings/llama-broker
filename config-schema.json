@@ -257,6 +257,12 @@
                     "type": "string",
                     "minLength": 1,
                     "description": "SQLite database file path for persistent activity logs."
+                },
+                "keepDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 30,
+                    "description": "Days of request and GPU event history to keep; 0 means 30."
                 }
             },
             "required": [
@@ -268,6 +274,14 @@
         "ui": {
             "type": "object",
             "properties": {
+                "callers": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "default": {},
+                    "description": "Names for the addresses requests come from, keyed by IP."
+                },
                 "activity": {
                     "type": "object",
                     "properties": {
@@ -280,7 +294,7 @@
                                 "X-Session-ID",
                                 "X-Litellm-Session-Id"
                             ],
-                            "description": "Ordered request headers used to identify sessions in the Activity page."
+                            "description": "Ordered request headers used to identify sessions in the request activity log."
                         }
                     },
                     "additionalProperties": false,

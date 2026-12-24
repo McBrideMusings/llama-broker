@@ -145,10 +145,15 @@ type HookOnStartup struct {
 
 type Store struct {
 	Path string `yaml:"path"`
+	// KeepDays is how many days of request and GPU event history are kept;
+	// 0 means 30.
+	KeepDays int `yaml:"keepDays"`
 }
 
 type UIConfig struct {
 	Activity UIActivityConfig `yaml:"activity" json:"activity"`
+	// Callers names the addresses requests come from, by IP.
+	Callers map[string]string `yaml:"callers" json:"callers"`
 }
 
 type UIActivityConfig struct {

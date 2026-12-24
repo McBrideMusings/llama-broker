@@ -45,8 +45,8 @@ returns a connection error.
 $ curl http://localhost:8080/logs
 ```
 
-The web UI has a Logs page with proxy and upstream streams separated. The
-**upstream** stream is the model's own stdout/stderr — that is where the real
+The web UI's Logs page has a **Broker log** tab and a **Model output** tab. The
+**Model output** tab is the model's own stdout/stderr — that is where the real
 error usually is.
 
 Turn up detail with `logLevel: debug`.

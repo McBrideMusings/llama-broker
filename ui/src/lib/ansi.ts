@@ -1,4 +1,7 @@
-import { escapeHtml } from "./markdown";
+function escapeHtml(text: string): string {
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return text.replace(/[&<>"']/g, (char) => entities[char]);
+}
 
 interface AnsiStyle {
   bold: boolean;

@@ -16,7 +16,7 @@ import (
 
 // NameSeparator joins a provider ID to a tool's local name. Two underscores
 // are valid both in MCP tool names and in the OpenAI function-name convention
-// that the Playground maps them into, unlike the "." MCP also permits.
+// that clients map them into, unlike the "." MCP also permits.
 const NameSeparator = "__"
 
 // MaxNameLen bounds a fully qualified tool name.
