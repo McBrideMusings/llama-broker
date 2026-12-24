@@ -1,6 +1,6 @@
 # Web UI
 
-The pages the broker serves under `/ui/`: GPU, Requests and Logs.
+The pages the broker serves at `/`: GPU, Requests and Logs.
 
 ## Sub-features
 
@@ -10,13 +10,13 @@ The pages the broker serves under `/ui/`: GPU, Requests and Logs.
 
 ## How to get to it (user POV)
 
-`$B/ui/`, `$B/ui/#/requests`, `$B/ui/#/logs`, or the three links.
+`$B/`, `$B/#/requests`, `$B/#/logs`, or the three links.
 
 ## Driving it with a headless browser
 
 Preconditions: launched with `serve.sh --ui`, and the doctor passes.
 
-1. Open `$B/ui/#/`. Send a chat request to `slow` with curl: within 2 s "Now and
+1. Open `$B/#/`. Send a chat request to `slow` with curl: within 2 s "Now and
    next" shows it as `loading`, then `running`.
 2. Click its `Cancel`; the row goes.
 3. Click the `low` row's `Unload`, then `Unload` in the dialog; the row reads

@@ -367,10 +367,15 @@ func (s *Server) routes() {
 
 	mux.HandleFunc("GET /health", handleHealth)
 	mux.HandleFunc("GET /wol-health", handleHealth)
-	mux.HandleFunc("GET /{$}", handleRootRedirect)
 
-	// Embedded UI.
-	mux.Handle("GET /ui/", chain.New(authMW).ThenFunc(s.handleUI))
+	// Embedded UI. Its files are named one by one: a catch-all at the root would
+	// collide with the API routes.
+	ui := chain.New(authMW).ThenFunc(s.handleUI)
+	for _, pattern := range []string{
+		"/{$}", "/assets/", "/favicon.svg", "/favicon-96x96.png", "/apple-touch-icon.png",
+	} {
+		mux.Handle("GET "+pattern, ui)
+	}
 	// The browser fetches the web app manifest - and the icons it references -
 	// itself while deciding whether to offer installing the PWA, and it has no
 	// way to attach an API key to those requests. Serve them without auth so
@@ -381,7 +386,7 @@ func (s *Server) routes() {
 		"web-app-manifest-192x192.png",
 		"web-app-manifest-512x512.png",
 	} {
-		mux.HandleFunc("GET /ui/"+name, s.handleUI)
+		mux.HandleFunc("GET /"+name, s.handleUI)
 	}
 	mux.HandleFunc("GET /favicon.ico", s.handleFavicon)
 

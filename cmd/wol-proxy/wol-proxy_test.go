@@ -30,7 +30,7 @@ func serve(p *proxyServer, method, path string) *httptest.ResponseRecorder {
 
 func TestProxy_RequireConfirmRootShowsConfirmPage(t *testing.T) {
 	p := newTestProxy(t, true)
-	for _, path := range []string{"/", "/ui/"} {
+	for _, path := range []string{"/"} {
 		rec := serve(p, "GET", path)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: got status %d", path, rec.Code)

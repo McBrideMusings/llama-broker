@@ -31,7 +31,7 @@ $ ./wol-proxy -mac BA:DC:0F:FE:E0:00 -upstream http://192.168.1.13:8080 \
 
 By default any request wakes the server. With `-require-confirm`, nothing is sent until the user agrees:
 
-- Browser requests to `/` and `/ui/` show a page with a "Start server" button. Pressing it sends the WoL packet and shows the loading page until the server is ready.
+- Browser requests to `/` show a page with a "Start server" button. Pressing it sends the WoL packet and shows the loading page until the server is ready.
 - All other requests (e.g. API calls) fail immediately with `503 Service Unavailable` and no WoL packet is sent.
 
 ## Loading page

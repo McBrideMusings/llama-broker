@@ -319,7 +319,7 @@ func (p *proxyServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		if *flagRequireConfirm {
 			// never wake the upstream without the user's consent
-			if path == "/" || strings.HasPrefix(path, "/ui/") {
+			if path == "/" {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusOK)
 				fmt.Fprint(w, confirmPageHTML)
@@ -337,9 +337,9 @@ func (p *proxyServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("failed to send magic WoL packet", "error", err)
 		}
 
-		// For root or UI path requests, return loading page with status polling
+		// For the web page, return loading page with status polling
 		// the web page will do the polling and redirect when ready
-		if path == "/" || strings.HasPrefix(path, "/ui/") {
+		if path == "/" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusOK)
 			fmt.Fprint(w, loadingPageHTML)

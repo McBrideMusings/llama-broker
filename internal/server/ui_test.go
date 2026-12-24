@@ -47,7 +47,7 @@ func serveUIRequest(t *testing.T, path, acceptEncoding string) *httptest.Respons
 }
 
 func TestServer_ServeUI_File(t *testing.T) {
-	w := serveUIRequest(t, "/ui/app.js", "")
+	w := serveUIRequest(t, "/app.js", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
@@ -57,7 +57,7 @@ func TestServer_ServeUI_File(t *testing.T) {
 }
 
 func TestServer_ServeUI_Brotli(t *testing.T) {
-	w := serveUIRequest(t, "/ui/app.js", "gzip, br")
+	w := serveUIRequest(t, "/app.js", "gzip, br")
 	if got := w.Header().Get("Content-Encoding"); got != "br" {
 		t.Fatalf("Content-Encoding = %q, want br", got)
 	}
@@ -67,7 +67,7 @@ func TestServer_ServeUI_Brotli(t *testing.T) {
 }
 
 func TestServer_ServeUI_GzipOnlyClientGetsPlain(t *testing.T) {
-	w := serveUIRequest(t, "/ui/app.js", "gzip, deflate")
+	w := serveUIRequest(t, "/app.js", "gzip, deflate")
 	if got := w.Header().Get("Content-Encoding"); got != "" {
 		t.Fatalf("Content-Encoding = %q, want empty", got)
 	}
@@ -77,7 +77,7 @@ func TestServer_ServeUI_GzipOnlyClientGetsPlain(t *testing.T) {
 }
 
 func TestServer_ServeUI_IndexAndRoot(t *testing.T) {
-	for _, path := range []string{"/ui/", "/ui/index.html"} {
+	for _, path := range []string{"/", "/index.html"} {
 		w := serveUIRequest(t, path, "")
 		if w.Code != http.StatusOK || w.Body.String() != "<html>app</html>" {
 			t.Errorf("%s: status=%d body=%q", path, w.Code, w.Body.String())
@@ -85,15 +85,8 @@ func TestServer_ServeUI_IndexAndRoot(t *testing.T) {
 	}
 }
 
-func TestServer_ServeUI_SPAFallback(t *testing.T) {
-	w := serveUIRequest(t, "/ui/models", "")
-	if w.Code != http.StatusOK || w.Body.String() != "<html>app</html>" {
-		t.Errorf("SPA fallback: status=%d body=%q", w.Code, w.Body.String())
-	}
-}
-
 func TestServer_ServeUI_MissingFile(t *testing.T) {
-	w := serveUIRequest(t, "/ui/missing.js", "")
+	w := serveUIRequest(t, "/missing.js", "")
 	if w.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", w.Code)
 	}

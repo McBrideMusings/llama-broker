@@ -43,7 +43,7 @@ Built in Go for performance and simplicity, llama-swap has zero dependencies and
 - ✅ `/audiocpp/` - audio.cpp UI endpoint, served by the `audiocpp_auto` model ([#1221](https://github.com/mostlygeek/llama-swap/issues/1221))
 - ✅ `/comfyui/` - ComfyUI custom endpoint ([#1001](https://github.com/mostlygeek/llama-swap/issues/1001)) for more reliable swapping
 - ✅ llama-swap API
-  - `/ui` - web UI
+  - `/` - web UI
   - `/upstream/:model_id` - direct access to upstream server ([demo](https://github.com/mostlygeek/llama-swap/pull/31))  
   - `/running` - list currently running models ([#61](https://github.com/mostlygeek/llama-swap/issues/61))
   - `POST /api/models/unload` - manually unload all running models ([#58](https://github.com/mostlygeek/llama-swap/issues/58))
@@ -52,7 +52,7 @@ Built in Go for performance and simplicity, llama-swap has zero dependencies and
   - `PUT /api/profiles/active` - activate a profile or select none
   - `/logs` - remote log monitoring
     - `GET /logs` returns buffered plain text logs.
-      - If `Accept: text/html` is sent, `/logs` redirects to `/ui/`.
+      - If `Accept: text/html` is sent, `/logs` redirects to `/`.
     - `GET /logs/stream` keeps the connection open for live log streaming.
       - Stream endpoints send buffered history first by default; add `?no-history` to stream only new lines.
     - `GET /logs/stream/proxy` streams proxy logs only.
@@ -72,7 +72,7 @@ Built in Go for performance and simplicity, llama-swap has zero dependencies and
 
 ### Web UI
 
-A web page at `/ui/` shows what the GPU is doing:
+A web page at `/` shows what the GPU is doing:
 
 - **GPU**: who has it, what is running, loading and queued (ComfyUI jobs
   included), each model and its memory, and requests that were turned away.

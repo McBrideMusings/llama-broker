@@ -43,7 +43,6 @@ export default defineConfig({
       threshold: 1024,
     }),
   ],
-  base: "/ui/",
   resolve: {
     alias: {
       $lib: path.resolve(__dirname, "./src/lib"),

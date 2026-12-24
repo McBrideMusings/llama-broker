@@ -58,7 +58,7 @@ func TestServer_TailcatNonAdminStrictSurface(t *testing.T) {
 	}{
 		{http.MethodGet, "/health", http.StatusOK},
 		{http.MethodGet, "/api/version", http.StatusNotFound},
-		{http.MethodGet, "/ui/", http.StatusNotFound},
+		{http.MethodGet, "/", http.StatusNotFound},
 		{http.MethodGet, "/logs", http.StatusNotFound},
 		{http.MethodGet, "/metrics", http.StatusNotFound},
 		{http.MethodGet, "/running", http.StatusNotFound},
