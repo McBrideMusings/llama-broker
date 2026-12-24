@@ -197,9 +197,9 @@
   </Card.Root>
 
   <Card.Root class="gap-0 p-0">
-    <h2 class="p-4 pb-2 text-sm font-semibold">Now and next</h2>
-    <!-- Room for three rows, so nothing below moves as requests come and go. -->
-    <div class="min-h-37">
+    <h2 class="p-4 pb-2 text-sm font-semibold">Now and next{rows.length > 5 ? ` · ${rows.length}` : ""}</h2>
+    <!-- Five rows high whatever it holds, so nothing below moves as requests come and go. -->
+    <div class="h-62 overflow-y-auto">
     {#each rows as row (row.key)}
       <div class="flex items-center gap-3 border-t px-4 py-2.5 text-sm">
         <Badge class="w-20" variant={row.state === "queued" ? "outline" : "default"}>{row.state}</Badge>
