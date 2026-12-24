@@ -105,7 +105,11 @@
   }
 
   let rows = $derived.by((): Row[] => {
-    const requests: Row[] = $inflightRequestEntries.map((r) => ({
+    // Most requests are over in milliseconds: shown, they only blink.
+    const lasting = $inflightRequestEntries.filter(
+      (r) => liveElapsedMs(r.elapsed_ms, r.client_received_at_ms, now) >= 1000,
+    );
+    const requests: Row[] = lasting.map((r) => ({
       key: `request-${r.id}`,
       state: (r.phase ?? "running") as Row["state"],
       what: modelName(r.model, $models),
@@ -194,6 +198,8 @@
 
   <Card.Root class="gap-0 p-0">
     <h2 class="p-4 pb-2 text-sm font-semibold">Now and next</h2>
+    <!-- Room for three rows, so nothing below moves as requests come and go. -->
+    <div class="min-h-37">
     {#each rows as row (row.key)}
       <div class="flex items-center gap-3 border-t px-4 py-2.5 text-sm">
         <Badge class="w-20" variant={row.state === "queued" ? "outline" : "default"}>{row.state}</Badge>
@@ -210,6 +216,7 @@
     {:else}
       <p class="text-muted-foreground border-t px-4 py-3 text-sm">Nothing running or waiting.</p>
     {/each}
+    </div>
   </Card.Root>
 
   <Card.Root class="overflow-x-auto p-0">
